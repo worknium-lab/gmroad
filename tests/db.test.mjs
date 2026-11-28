@@ -369,6 +369,40 @@ try { await as(ids.staff, () => q(`select phone from gm.profiles`)); } catch (e)
 check('016: 휴대폰 칸은 여전히 직접 못 읽음', !!err);
 await q(`delete from storage.objects where bucket_id = 'space-files'`);
 await q(`delete from gm.events where post_id is null`);
+
+// 017: 쓰기도 이 앱 사용자만 · 로그인 전(anon)은 gm 에 못 들어옴
+const fails = async (fn) => { try { await fn(); return false; } catch { return true; } };
+const asRole = async (role, user, sql) => { await q('begin'); await q(`set local role ${role}`); await q(`select set_config('request.jwt.claim.sub', $1, true)`, [user || '']);
+  try { return await q(sql); } finally { await q('rollback'); } };
+for (const [who, u] of [['그룹웨어 직원', ext.gw], ['그룹웨어 봇', ext.bot]]) {
+  check(`017: ${who}은 알림을 못 넣음`, await fails(() => as(u, () => q(`insert into gm.notifications (user_id, title) values ($1, 'x')`, [u]))));
+  check(`017: ${who}은 활동 기록을 못 넣음`, await fails(() => as(u, () => q(`insert into gm.activity_log (user_id, action) values ($1, 'x')`, [u]))));
+  check(`017: ${who}은 푸시 설정을 못 넣음`, await fails(() => as(u, () => q(`insert into gm.push_prefs (user_id) values ($1)`, [u]))));
+  check(`017: ${who}은 푸시 기기 등록 못 함`, await fails(() => as(u, () => q(`select gm.push_register('e-${who}', 'k', 'a', 'ua')`))));
+  check(`017: ${who}에게 라이선스 요약은 null`, (await as(u, () => q(`select gm.license_info() i`))).rows[0].i === null);
+}
+check('017: gm 직원은 알림 · 기록 · 푸시 넣음', !(await fails(() => as(ids.staff, async () => {
+  await q(`insert into gm.notifications (user_id, title) values ($1, 'x')`, [ids.staff]);
+  await q(`insert into gm.activity_log (user_id, action) values ($1, 'x')`, [ids.staff]);
+  await q(`insert into gm.push_prefs (user_id) values ($1)`, [ids.staff]);
+  await q(`select gm.push_register('e-staff', 'k', 'a', 'ua')`);
+}))));
+check('017: 남의 이름으로는 여전히 못 넣음', await fails(() => as(ids.staff, () => q(`insert into gm.notifications (user_id, title) values ($1, 'x')`, [ids.admin]))));
+check('017: 비활성 사용자는 알림 못 넣음', await fails(() => as(ext.gone, () => q(`insert into gm.notifications (user_id, title) values ($1, 'x')`, [ext.gone]))));
+check('017: gm 사용자는 라이선스 요약 봄', (await as(ids.field, () => q(`select gm.license_info() i`))).rows[0].i?.mode === 'normal');
+check('017: 관리 API(service_role)도 라이선스 요약 봄', (await asRole('service_role', '', `select gm.license_info() i`)).rows[0].i?.mode === 'normal');
+check('017: DB 관리자(psql)도 라이선스 요약 봄', (await q(`select gm.license_info() i`)).rows[0].i?.mode === 'normal');
+check('017: anon 은 라이선스 요약 못 부름', await fails(() => asRole('anon', '', `select gm.license_info()`)));
+check('017: anon 은 gm 표에 못 들어옴', await fails(() => asRole('anon', '', `select 1 from gm.companies limit 1`)));
+check('017: 화면은 license_guard_all 못 부름', await fails(() => as(ids.admin, () => q(`select gm.license_guard_all()`))));
+check('017: 관리 API도 license_guard_all 못 부름', await fails(() => asRole('service_role', '', `select gm.license_guard_all()`)));
+await q(`create table gm.t017 (id int)`);
+check('017: 새 표에는 여전히 잠금이 자동으로 붙음', (await q(`select count(*)::int n from pg_trigger where tgrelid = 'gm.t017'::regclass and tgname = 'license_guard'`)).rows[0].n === 1);
+await q(`drop table gm.t017`);
+check('017: 잠금 트리거가 authenticated 쓰기에 계속 작동', !(await fails(() => as(ids.staff, () => q(`insert into gm.activity_log (user_id, action) values ($1, 'x')`, [ids.staff])))));
+await q(`grant usage on schema storage to anon; grant insert on storage.objects to anon; create policy t017_anon on storage.objects for insert to anon with check (bucket_id = 'other-app')`);
+{ let m = ''; try { await asRole('anon', '', `insert into storage.objects (bucket_id, name) values ('other-app', 'x')`); } catch (e) { m = e.message; } check('017: 다른 앱의 anon 파일 올리기는 gm 잠금 트리거에 안 걸림' + (m ? ' (' + m + ')' : ''), !m); }
+await q(`drop policy t017_anon on storage.objects; revoke insert on storage.objects from anon; revoke usage on schema storage from anon`);
 await q(`delete from gm.profiles where id = $1`, [ext.gone]);
 
 // --- 계정 초기화 (scripts/reset-accounts.sql) ---
