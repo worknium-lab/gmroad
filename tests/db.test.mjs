@@ -329,6 +329,48 @@ check('참고 현장: 관리자는 같은 발주처 현장 모두', await refs(i
 check('참고 현장: 직원은 볼 수 있는 현장만 (배정 안 된 현장 · 타사 안 보임)', await refs(ids.staff) === '');
 await q(`delete from gm.projects where id <> $1 and client='발주처'`, [pid]);
 
+// 016: 읽기는 이 앱 사용자만 (같은 수파베이스의 그룹웨어 직원 · 봇 계정은 gm.profiles 가 없음)
+const ext = { gw: '00000000-0000-0000-0000-0000000000b1', bot: '00000000-0000-0000-0000-0000000000b2', gone: '00000000-0000-0000-0000-0000000000b3' };
+for (const [k, id] of Object.entries(ext)) await q(`insert into auth.users values ($1, $2)`, [id, k + '@groupware.local']);
+await q(`insert into gm.profiles (id, username, name, role, company_id, active) values ($1,'gone','퇴사자','staff',$2,false)`, [ext.gone, co[0].id]);
+await q(`insert into gm.boq_client_rules (company_id, client) values ($1,'발주처')`, [co[0].id]);
+await q(`insert into gm.posts (title, author_id) values ('전체 공지', $1)`, [ids.staff]);
+await q(`insert into gm.events (title, starts_on) values ('전사 행사', '2026-12-01')`);
+await q(`insert into storage.objects (bucket_id, name) values ('space-files', 'library/x/a.pdf')`);
+const READS = ['gm.profiles', 'gm.companies', 'gm.library_files', 'gm.boq_client_rules', 'gm.v_directory', 'gm.posts', 'gm.events', 'gm.vendor_notices',
+  `storage.objects where bucket_id = 'space-files'`];
+const cnt = async (u, t) => (await as(u, () => q(`select count(*)::int n from ${t}`))).rows[0].n;
+for (const [who, u] of [['그룹웨어 직원', ext.gw], ['그룹웨어 봇', ext.bot]]) {
+  for (const t of READS) check(`016: ${who}은 ${t} 0행`, await cnt(u, t) === 0);
+  check(`016: ${who}은 프로필 읽기 0`, (await as(u, () => q(`select * from gm.my_profile()`))).rowCount === 0);
+}
+const botClaim = await (async () => { await q('begin'); await q(`set local role authenticated`);
+  await q(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', '{"role":"authenticated","app_metadata":{"role":"bot"}}', true)`, [ext.bot]);
+  try { return (await q(`select count(*)::int n from gm.profiles`)).rows[0].n; } finally { await q('rollback'); } })();
+check('016: 봇 클레임이 있어도 0행', botClaim === 0);
+check('016: 비활성 사용자는 자기 프로필만', await cnt(ext.gone, 'gm.profiles') === 1 && await cnt(ext.gone, 'gm.companies') === 0 && await cnt(ext.gone, 'gm.v_directory') === 0);
+for (const [who, u] of [['관리자', ids.admin], ['일반 직원', ids.staff], ['현장', ids.field], ['다른 회사 직원', ids.other]]) {
+  check(`016: ${who}는 회사 3곳`, await cnt(u, 'gm.companies') === 3);
+  check(`016: ${who}는 연락처 활성 4명 (3개 회사 공통)`, await cnt(u, 'gm.v_directory') === 4);
+  check(`016: ${who}는 프로필 5명 (비활성 포함, 작성자 이름용)`, await cnt(u, 'gm.profiles') === 5);
+  check(`016: ${who}는 자료실 2건`, await cnt(u, 'gm.library_files') === 2);
+  check(`016: ${who}는 발주처 규칙`, await cnt(u, 'gm.boq_client_rules') === 1);
+  check(`016: ${who}는 공용 파일`, await cnt(u, `storage.objects where bucket_id = 'space-files'`) === 1);
+  check(`016: ${who}는 전사 일정`, await cnt(u, `gm.events where post_id is null`) === 1);
+  check(`016: ${who}는 전체 공지`, await cnt(u, `gm.posts where title = '전체 공지'`) === 1);
+}
+check('016: 다른 회사 직원은 여전히 대상 회사 공지 못 봄', await cnt(ids.other, `gm.posts where title = '안전교육'`) === 0);
+check('016: 연락처 회사 이름 붙음', (await as(ids.field, () => q(`select company_name from gm.v_directory where id=$1`, [ids.other]))).rows[0]?.company_name === (await q(`select name from gm.companies where id=$1`, [co[1].id])).rows[0].name);
+check('016: 연락처 공개 휴대폰 보임', (await as(ids.other, () => q(`select phone from gm.v_directory where id=$1`, [ids.staff]))).rows[0]?.phone === '010-1111-2222');
+check('016: 연락처 비공개 휴대폰 숨김', (await as(ids.staff, () => q(`select phone from gm.v_directory where id=$1`, [ids.admin]))).rows[0]?.phone === null);
+check('016: 보기는 security_invoker', (await q(`select reloptions from pg_class where oid = 'gm.v_directory'::regclass`)).rows[0].reloptions?.includes('security_invoker=true'));
+err = null;
+try { await as(ids.staff, () => q(`select phone from gm.profiles`)); } catch (e) { err = e; }
+check('016: 휴대폰 칸은 여전히 직접 못 읽음', !!err);
+await q(`delete from storage.objects where bucket_id = 'space-files'`);
+await q(`delete from gm.events where post_id is null`);
+await q(`delete from gm.profiles where id = $1`, [ext.gone]);
+
 // --- 계정 초기화 (scripts/reset-accounts.sql) ---
 await q(`insert into auth.users values ('00000000-0000-0000-0000-0000000000aa', 'someone@hobis.app')`);
 const before = (await q(`select count(*)::int n from gm.projects`)).rows[0].n;

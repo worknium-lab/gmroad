@@ -12,6 +12,7 @@
 ## 규칙 (반드시)
 - 금액은 정수(bigint). 곱셈은 `trunc(a*b)` / 프론트는 `mul()` (`lib/format.ts`)
 - 권한은 RLS가 진실. 프론트 권한 체크는 화면 표시용일 뿐
+- 같은 수파베이스에 다른 앱(그룹웨어 등) 계정도 있음 → gm 표 읽기 정책에 `using (true)` 금지. 최소 `gm.is_member()`(활성 gm.profiles 행) 이상 (016). 새 보기는 `security_invoker = true`
 - 현장 수량(`progress_entries`)은 pending으로만 들어가고 본사(can_edit)가 승인 — 트리거로 강제
 - 파일 경로: `{project_id}/{분류}/...` (storage 정책이 첫 폴더로 프로젝트 권한 판단)
 - DB 변경은 `supabase/migrations/NNN_*.sql` 새 파일로만. 적용된 파일 수정 금지
