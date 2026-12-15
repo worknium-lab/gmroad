@@ -8,7 +8,7 @@ DB="${SUPABASE_DB_CONTAINER:-supabase-db}"
 OUT="backups/$(date +%Y%m%d-%H%M)"; mkdir -p "$OUT"
 docker exec "$DB" pg_dump -U supabase_admin -d postgres -n gm -n gm_meta -Fc > "$OUT/gm.dump"
 docker exec "$DB" pg_dump -U supabase_admin -d postgres --data-only -t auth.users -t auth.identities -Fc > "$OUT/auth.dump"
-docker exec "$DB" psql -U supabase_admin -d postgres -At -c "copy (select * from storage.objects where bucket_id in ('project-files','space-files')) to stdout with csv header" > "$OUT/storage_objects.csv"
+docker exec "$DB" psql -U supabase_admin -d postgres -At -c "copy (select id, bucket_id, name, owner, owner_id, created_at, updated_at, last_accessed_at, metadata, user_metadata, version from storage.objects where bucket_id in ('project-files','space-files')) to stdout with csv header" > "$OUT/storage_objects.csv"
 docker exec -i "$DB" psql -U supabase_admin -d postgres -qAt < scripts/db-outside.sql > "$OUT/outside.sql"   # gm 밖의 파일 정책 · 트리거 · 실시간 목록
 STORE="${SUPABASE_DIR}/volumes/storage"
 # 지엠로드 버킷 폴더만 (같은 수파베이스를 쓰는 다른 프로그램 파일은 넣지 않음)

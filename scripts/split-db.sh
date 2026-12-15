@@ -6,10 +6,11 @@
 #   안 옮기는 것: 로그인 상태(세션) → 옮긴 뒤 모두 한 번 다시 로그인
 #   실제로 옮길 때는 웹 · API를 먼저 멈춰야 그사이 입력한 것이 빠지지 않음
 set -euo pipefail
+FROM_DIR=$(realpath "${1:?원본 수파베이스 폴더}"); TO_DIR=$(realpath "${2:?전용 수파베이스 폴더}")
 cd "$(dirname "$0")"
-FROM_DIR="${1:?원본 수파베이스 폴더}"; TO_DIR="${2:?전용 수파베이스 폴더}"
 val() { grep -E "^$2=" "$1/.env" | head -1 | cut -d= -f2- | tr -d '"'; }
 die() { echo "✗ $*" >&2; exit 1; }
+[ -f "$FROM_DIR/.env" ] && [ -f "$TO_DIR/.env" ] || die "수파베이스 폴더에 .env 가 없습니다"
 FROM="${FROM_DB:-supabase-db}"; TO="$(val "$TO_DIR" STACK_NAME)-db"
 FROM_URL="${FROM_URL:-http://127.0.0.1:8000}"; TO_URL="http://127.0.0.1:$(val "$TO_DIR" GATEWAY_PORT)"
 [ "$FROM" != "$TO" ] || die "원본과 대상이 같습니다"
@@ -34,7 +35,7 @@ dst -c "copy auth.users ($UC) from stdin" < "$T/users"
 dst -c "copy auth.identities ($IC) from stdin" < "$T/identities"
 echo "3/5 자료"
 docker exec -i "$TO" pg_restore -U supabase_admin -d postgres --exit-on-error --single-transaction < "$T/gm.dump"
-dst -1 < "$T/outside.sql"
+{ echo "set client_min_messages = warning;"; cat "$T/outside.sql"; } | dst -1
 dst -c "notify pgrst, 'reload schema'" </dev/null
 
 echo "4/5 파일"
@@ -47,5 +48,5 @@ if [ "$(cat "$T/files.json")" = "[]" ]; then echo "  올린 파일 없음"; else
 fi
 
 echo "5/5 대조"
-src < db-fingerprint.sql > "$T/a"; dst < db-fingerprint.sql > "$T/b"
+src < db-fingerprint.sql | LC_ALL=C sort > "$T/a"; dst < db-fingerprint.sql | LC_ALL=C sort > "$T/b"   # DB마다 글자 정렬 규칙이 다를 수 있어 여기서 정렬
 if diff "$T/a" "$T/b" > "$T/d"; then echo "✓ 원본과 같음 ($(wc -l < "$T/a")개 항목)"; else head -40 "$T/d"; die "원본과 다른 항목이 있습니다"; fi
