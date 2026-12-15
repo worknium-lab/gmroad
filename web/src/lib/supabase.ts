@@ -3,10 +3,10 @@ import { createClient } from '@supabase/supabase-js';
 type Cfg = { SUPABASE_URL: string; SUPABASE_ANON_KEY: string; API_URL: string };
 export const cfg: Cfg = (window as any).__GM_CONFIG__ || { SUPABASE_URL: '', SUPABASE_ANON_KEY: '', API_URL: '/api' };
 
-// gm 스키마를 기본으로 씀 (같은 수파베이스의 public 스키마는 호비스가 사용)
+// gm 스키마를 기본으로 씀. storageKey: 전용 DB로 옮기면서 예전 로그인 상태를 쓰지 않게 이름을 바꿈
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
   db: { schema: 'gm' },
-  auth: { persistSession: true, autoRefreshToken: true },
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: 'gm-auth' },
 });
 
 export const BUCKET = 'project-files';

@@ -55,7 +55,7 @@ curl -fsS -H 'Content-Type: application/json' -H "Authorization: Bearer $TOK" -d
 
 # 고객 서버 설치 꾸러미 (DB 구조 · 설치 설정만, 프로그램 소스 없음)
 mkdir -p "$OUT/install/supabase" "$OUT/install/scripts"
-cp -r supabase/migrations "$OUT/install/supabase/"; cp scripts/migrate.sh scripts/backup.sh "$OUT/install/scripts/"
+cp -r supabase/migrations "$OUT/install/supabase/"; cp scripts/migrate.sh scripts/backup.sh scripts/db-outside.sql "$OUT/install/scripts/"
 cp docker-compose.customer.yml "$OUT/install/docker-compose.yml"; cp .env.example "$OUT/install/.env.example"
 printf 'GM_VERSION=%s\nGM_REGISTRY=%s\n' "$VER" "$REG" >> "$OUT/install/.env.example"
 tar -C "$OUT" -czf "$OUT/gm-install-$VER.tgz" install && echo "  설치 꾸러미: $OUT/gm-install-$VER.tgz"

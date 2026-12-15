@@ -1,5 +1,5 @@
 // ④ 내역서 API
-import { admin } from '../lib.mjs';
+import { admin, fieldApp } from '../lib.mjs';
 import { readWorkbook } from './xlsx.mjs';
 import { Evaluator } from './evaluator.mjs';
 import { findBoqSheets, parseBoq } from './detect.mjs';
@@ -384,6 +384,7 @@ export const boqRoutes = {
     const p = await canBoq(me, b.project_id);
     if (!['system_admin', 'company_admin', 'staff'].includes(me.role)) throw [403, '본사 계정만 보낼 수 있습니다'];
     const { data: t } = await admin.from('boq_app_targets').select('*').eq('project_id', p.id).maybeSingle();
+    if (!fieldApp) throw [400, '현장 앱 연결이 설정되어 있지 않습니다 (서버 .env 의 APP_SUPABASE_URL · APP_SUPABASE_KEY)'];
     if (!t) throw [400, '이 공사는 현장 앱과 이어져 있지 않습니다 (시스템 관리자가 ④ 내역서 › 한눈에서 잇습니다)'];
     const d = b.payload;
     if (!d || typeof d !== 'object' || d.v !== 1 || !Array.isArray(d.tree)) throw [400, '보낼 내역서가 없습니다'];
@@ -393,7 +394,7 @@ export const boqRoutes = {
     if (!base || base.project_id !== p.id || !(base.locked || base.status === 'confirmed')) throw [400, '확정된 도급 · 준공내역서만 보낼 수 있습니다'];
     const now = new Date().toISOString();
     const data = { ...d, project: { ...(d.project || {}), name: p.name, client: p.client }, sent_at: now, sent_by: me.name || me.username || '' };
-    const { error } = await admin.schema('public').from('docs').upsert({ col: 'boq', id: t.doc_id, data, deleted: false }, { onConflict: 'col,id' });
+    const { error } = await fieldApp.schema('public').from('docs').upsert({ col: 'boq', id: t.doc_id, data, deleted: false }, { onConflict: 'col,id' });
     if (error) throw [400, '현장 앱에 쓰지 못했습니다: ' + error.message];
     await admin.from('boq_app_targets').update({ sent_at: now, sent_title: base.title, sent_by: me.id }).eq('project_id', p.id);
     await log({ ...base, project_id: p.id }, me, '현장 앱으로 보냄', null, { app: t.app, size });
