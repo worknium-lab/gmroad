@@ -23,7 +23,7 @@ export async function q<T = any>(p: PromiseLike<{ data: any; error: any }>): Pro
 /** 관리 API 호출 (계정 생성 등 service key가 필요한 작업) */
 export async function api(path: string, body?: any) {
   const { data } = await sb.auth.getSession();
-  const res = await fetch(cfg.API_URL + path, {
+  const res = await fetch(cfg.API_URL + path.replace(/^\/api(?=\/)/, ''), {
     method: body ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token || ''}` },
     body: body ? JSON.stringify(body) : undefined,
