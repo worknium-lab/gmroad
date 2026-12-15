@@ -36,7 +36,7 @@ dst -c "copy auth.identities ($IC) from stdin" < "$T/identities"
 echo "3/5 자료"
 docker exec -i "$TO" pg_restore -U supabase_admin -d postgres --exit-on-error --single-transaction < "$T/gm.dump"
 { echo "set client_min_messages = warning;"; cat "$T/outside.sql"; } | dst -1
-dst -c "notify pgrst, 'reload schema'" </dev/null
+(cd "$TO_DIR" && env -i HOME="$HOME" PATH="$PATH" docker compose restart rest </dev/null >/dev/null 2>&1)   # 빈 DB일 때 잡힌 상태를 버리고 바로 새 표를 읽게
 
 echo "4/5 파일"
 if [ "$(cat "$T/files.json")" = "[]" ]; then echo "  올린 파일 없음"; else

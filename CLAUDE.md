@@ -4,7 +4,7 @@
 지엠로드 · 지엠알 · OO엔지니어링 3개 회사 통합관리도구. 사용자는 한국 건설업(교량 보수보강 · 특허공법) 실무자. UI 문구는 모두 한국어, 쉬운 말.
 
 ## 스택
-- DB/인증/파일/실시간: Supabase 셀프호스팅 (홈 서버 `~/supabase/docker`), **모든 테이블은 `gm` 스키마** (`public`은 다른 앱이 씀)
+- DB/인증/파일/실시간: Supabase 셀프호스팅 지엠로드 전용 (홈 서버 `~/gm-supabase`, 컨테이너 `gm-supabase-db`, :8101 — 공용 `supabase-db` 아님), **모든 테이블은 `gm` 스키마**
 - 웹: React 18 + Vite + TypeScript, 라우터 react-router v6, 상태관리 라이브러리 없음, CSS는 `web/src/styles.css` 토큰 · 클래스
 - 관리 API: `api/server.mjs` (Node 내장 http, service role 필요한 작업만)
 - 배포: docker compose (web nginx + api), 브라우저 → `/sb` 프록시 → Kong
@@ -12,7 +12,7 @@
 ## 규칙 (반드시)
 - 금액은 정수(bigint). 곱셈은 `trunc(a*b)` / 프론트는 `mul()` (`lib/format.ts`)
 - 권한은 RLS가 진실. 프론트 권한 체크는 화면 표시용일 뿐
-- 같은 수파베이스에 다른 앱(그룹웨어 등) 계정도 있음 → gm 표 읽기 정책에 `using (true)` 금지. 최소 `gm.is_member()`(활성 gm.profiles 행) 이상 (016). 새 보기는 `security_invoker = true`
+- 로그인 계정은 다른 프로그램과 DB를 나눠 씀(2026-12-15 분리, 다시 합치지 말 것). 그래도 gm 표 읽기 정책에 `using (true)` 금지. 최소 `gm.is_member()`(활성 gm.profiles 행) 이상 (016). 새 보기는 `security_invoker = true`
 - 현장 수량(`progress_entries`)은 pending으로만 들어가고 본사(can_edit)가 승인 — 트리거로 강제
 - 파일 경로: `{project_id}/{분류}/...` (storage 정책이 첫 폴더로 프로젝트 권한 판단)
 - DB 변경은 `supabase/migrations/NNN_*.sql` 새 파일로만. 적용된 파일 수정 금지

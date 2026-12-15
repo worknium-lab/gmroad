@@ -16,7 +16,7 @@ PC · 태블릿 · 폰(Android / iOS)에서 같은 주소로 열리고, 폰에�
 - **서버가 꺼지면 접속이 안 됩니다.** 가정용 전기 · 인터넷이라 정전 · 공유기 재부팅 · 업데이트 중에는 잠시 열리지 않을 수 있습니다. 급한 업무를 이 프로그램에만 의존하지 마세요.
 - **백업은 수동입니다.** 큰 작업 전후로 `bash scripts/backup.sh`를 실행합니다. 디스크가 고장 나면 마지막 백업 이후 자료는 되살릴 수 없습니다.
 - **회의 받아쓰기가 느립니다.** 1시간 회의는 받아쓰는 데 30분~1시간쯤 걸립니다(한 번에 하나씩 차례대로). 그동안 서버 CPU를 거의 다 써서, 같은 서버의 다른 서비스와 이 프로그램 화면이 잠깐 느려질 수 있습니다.
-- **녹음 파일 크기:** 수파베이스 기본 설정으로는 50MB가 넘는 파일을 올릴 수 없습니다(이 프로그램에서 녹음하면 1시간 약 15MB).
+- **녹음 파일 크기:** 200MB가 넘는 파일은 올릴 수 없습니다(이 프로그램에서 녹음하면 1시간 약 15MB).
 - **접속 주소: https://gm.worknium.co.kr** (2026-11-18부터, 테일스케일 없이 어디서나). 로그인한 사람만 자료를 볼 수 있고, 회원가입은 막혀 있습니다(계정은 관리자가 만듦). 녹음 · 카메라는 https 주소에서만 됩니다.
   - 예전 테일스케일 주소 `https://workniumserver.tail876d9c.ts.net:8445` 도 계속 열립니다.
 - **AI 요약 · 손글씨 인식**은 서버 `.env`의 Claude API 키로 동작합니다. 키를 넣은 사람의 계정으로 사용료가 나갑니다. 녹음 자체는 서버 밖으로 나가지 않고, 요약할 때만 받아쓴 글자와 사진이 Claude API로 전송됩니다.
@@ -70,13 +70,13 @@ gmroad/
 └─ docker-compose.yml                 web + api 두 컨테이너
 ```
 
-- **수파베이스는 홈 서버에 이미 떠 있는 셀프호스팅(~/supabase/docker)을 그대로 씁니다.** 호비스가 쓰는 `public` 스키마와 섞이지 않게 모든 테이블은 `gm` 스키마에 있습니다.
+- **지엠로드 전용 수파베이스(`~/gm-supabase`, DB 컨테이너 `gm-supabase-db`)를 씁니다** (2026-12-15 전환, [전환 기록](docs/전용DB-전환.md)). 로그인 계정 · 자료 · 파일이 다른 프로그램과 분리되어 있습니다. 모든 테이블은 `gm` 스키마에 있습니다.
 - 브라우저는 수파베이스에 직접 붙지 않고 **같은 주소의 `/sb`** 로 접속합니다(nginx가 중계). 그래서 HTTPS 주소 하나로 웹앱 · DB · 파일 · 실시간 알림이 모두 동작합니다.
 
 ```
 폰 / PC ──HTTPS──▶ Cloudflare 터널(gm.worknium.co.kr) ──▶ web(nginx :8080) ─┬─ /      웹앱
                                                          ├─ /api   → api 컨테이너 (service key)
-                                                         └─ /sb    → 수파베이스 Kong :8000
+                                                         └─ /sb    → 전용 수파베이스 :8101
 ```
 
 ---
@@ -123,7 +123,7 @@ tailscale serve status        # https://워크니움서버.xxxx.ts.net 주소 �
 | 상태 보기 | `docker compose ps` · `docker compose logs -f web api` |
 | 백업 | `bash scripts/backup.sh` → `backups/날짜/` (DB · 계정 · 업로드 파일, 최근 14개 보관) |
 | 매일 자동 백업 | `crontab -e` → `30 3 * * * cd ~/gmroad && bash scripts/backup.sh >> backups/backup.log 2>&1` |
-| 샘플 프로젝트 넣기 / 지우기 | `docker exec -i supabase-db psql -U postgres < scripts/sample-data/sample.sql` / `… < scripts/sample-data/remove.sql` (생성: `python3 scripts/sample-data/make_sample.py`) |
+| 샘플 프로젝트 넣기 / 지우기 | `docker exec -i gm-supabase-db psql -U postgres < scripts/sample-data/sample.sql` / `… < scripts/sample-data/remove.sql` (생성: `python3 scripts/sample-data/make_sample.py`) |
 | 멈추기 / 다시 띄우기 | `docker compose down` / `docker compose up -d` |
 
 ---
@@ -215,4 +215,4 @@ DB를 바꿀 때는 `supabase/migrations/002_xxx.sql`처럼 새 파일을 추가
 2. `bash scripts/update.sh` — 받아쓰기 서버(stt)가 처음 한 번 만들어지고, 첫 녹음 때 모델(약 1.6GB)을 내려받습니다.
 3. 서버가 느리면 `WHISPER_MODEL=medium` 이나 `small` 로 바꿉니다 (빠르지만 덜 정확).
 4. 녹음은 이 서버 안에서만 받아쓰고 밖으로 보내지 않습니다. 요약 · 손글씨 인식만 Claude API로 글자/사진을 보냅니다.
-5. 휴대폰 녹음파일이 50MB를 넘으면 수파베이스 `~/supabase/docker/.env` 의 `FILE_SIZE_LIMIT` 를 늘려야 올라갑니다.
+5. 파일은 하나에 200MB까지 올라갑니다 (전용 수파베이스 `supabase/docker/docker-compose.yml` 의 `FILE_SIZE_LIMIT`).
