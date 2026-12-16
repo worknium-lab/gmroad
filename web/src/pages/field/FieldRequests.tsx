@@ -1,3 +1,4 @@
+import ProjectAlerts from '../project/meeting/ProjectAlerts';
 import { PushNudge } from '../../components/PushCard';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -31,6 +32,7 @@ export default function FieldRequests() {
   return (
     <>
       <PushNudge teal />
+      <ProjectAlerts pid={pid} field />
       <section className="fcard"><h2>본사 요청</h2>
         {!reqs.length && <span className="sub">받은 요청이 없습니다.</span>}
         {reqs.map((r) => (

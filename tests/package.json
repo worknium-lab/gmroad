@@ -2,6 +2,6 @@
   "name": "gm-db-tests",
   "private": true,
   "type": "module",
-  "scripts": { "test": "rm -rf /tmp/gm-pgtest && node db.test.mjs ../supabase/migrations/*.sql" },
+  "scripts": { "test": "rm -rf /tmp/gm-pgtest && node db.test.mjs ../supabase/migrations/*.sql", "test:ai": "node ai.test.mjs", "test:upgrade": "node upgrade.test.mjs" },
   "devDependencies": { "embedded-postgres": "^18.6.0-beta.19", "pg": "^8.13.0" }
 }

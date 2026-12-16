@@ -139,7 +139,7 @@ function Drawings({ pid }: { pid: string }) {
   if (loading) return <Loading />;
   return (
     <section className="card"><h2>설계도면 ({data?.length || 0}장)</h2>
-      {!data?.length ? <Empty>② 설계·계약서류 탭에서 설계도면을 올리면 여기와 현장 앱에 나타납니다.</Empty> : data.map((d) => (
+      {!data?.length ? <Empty>② 서류 탭에서 설계도면을 올리면 여기와 현장 앱에 나타납니다.</Empty> : data.map((d) => (
         <button key={d.id} className="row between" onClick={() => open(d)} style={{ border: 0, borderTop: '1px solid var(--line-2)', background: 'none', padding: '12px 0', cursor: 'pointer', width: '100%', textAlign: 'left' }}>
           <span>{d.file_name}</span><span className="muted">v{d.version} · {dt(d.created_at)}</span></button>))}
     </section>

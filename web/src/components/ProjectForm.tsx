@@ -3,18 +3,21 @@ import { sb, q } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { Project, Sub } from '../lib/data';
 import { Modal, useToast } from '../lib/ui';
-import { STATUS } from '../lib/format';
+import { STATUS, WORK_TYPE } from '../lib/format';
+
+// 지엠로드 홈페이지의 공법 · 특허 (docs/01_회사정보.md). 목록에 없는 공법은 직접 입력
+const METHODS = ['콘크리트 단면 보수보강공법', 'RV SYSTEM 표면보호공법 (강교도장)', 'PRO KOTE 도막방수공법', '도로의 구조물 보수공법 (특허 10-1646933)'];
 
 const num = (s: string) => Math.trunc(Number(String(s).replace(/[^\d-]/g, '')) || 0);
 
-export default function ProjectForm({ project, onClose, onSaved }: { project?: Project; onClose: () => void; onSaved: (id: string) => void }) {
+export default function ProjectForm({ project, workType, onClose, onSaved }: { project?: Project; workType?: string; onClose: () => void; onSaved: (id: string) => void }) {
   const { companies, profile, company, isSys } = useAuth();
   const toast = useToast();
   const [f, setF] = useState({
     company_id: project?.company_id || (company !== 'all' ? company : profile?.company_id) || companies[0]?.id || '',
     name: project?.name || '', client: project?.client || '', prime_contractor: project?.prime_contractor || '',
     prime_amount: project?.prime_amount ?? 0, start_date: project?.start_date || '', end_date: project?.end_date || '',
-    patent_method: project?.patent_method || '', status: project?.status || 'active', memo: project?.memo || '',
+    patent_method: project?.patent_method || '', work_type: project?.work_type || workType || '', status: project?.status || 'active', memo: project?.memo || '',
   });
   const [subs, setSubs] = useState<Sub[]>(project?.project_subcontracts?.length ? project.project_subcontracts : [{ name: '', amount: 0, is_patent: false }]);
   const [busy, setBusy] = useState(false);
@@ -25,9 +28,10 @@ export default function ProjectForm({ project, onClose, onSaved }: { project?: P
 
   const save = async () => {
     if (!f.name.trim()) return toast('공사명을 넣어 주세요');
+    if (!project && !f.work_type) return toast('공사 구분을 골라 주세요');
     setBusy(true);
     try {
-      const row = { ...f, client: f.client.trim().replace(/\s+/g, ' ') || null, start_date: f.start_date || null, end_date: f.end_date || null, prime_amount: num(String(f.prime_amount)) };
+      const row = { ...f, work_type: f.work_type || null, client: f.client.trim().replace(/\s+/g, ' ') || null, start_date: f.start_date || null, end_date: f.end_date || null, prime_amount: num(String(f.prime_amount)) };
       let id = project?.id;
       if (id) await q(sb.from('projects').update(row).eq('id', id));
       else id = (await q<any>(sb.from('projects').insert({ ...row, created_by: profile!.id }).select('id').single())).id;
@@ -49,10 +53,13 @@ export default function ProjectForm({ project, onClose, onSaved }: { project?: P
             {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
         <div className="field"><label htmlFor="pf-st">상태</label>
           <select id="pf-st" className="input" value={f.status} onChange={(e) => set('status', e.target.value)}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+        <div className="field full"><label htmlFor="pf-wt">공사 구분</label>
+          <select id="pf-wt" className="input" value={f.work_type} onChange={(e) => set('work_type', e.target.value)}><option value="">{project ? '미분류' : '고르세요'}</option>{Object.entries(WORK_TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
         <div className="field full"><label htmlFor="pf-name">공사명</label><input id="pf-name" className="input" value={f.name} onChange={(e) => set('name', e.target.value)} /></div>
         <div className="field"><label htmlFor="pf-cl">발주처</label><input id="pf-cl" className="input" list="pf-cl-list" placeholder="목록에서 고르거나 새로 입력" value={f.client} onChange={(e) => set('client', e.target.value)} autoComplete="off" />
           <datalist id="pf-cl-list">{clients.map((c) => <option key={c} value={c} />)}</datalist></div>
-        <div className="field"><label htmlFor="pf-pm">특허반영공법</label><input id="pf-pm" className="input" value={f.patent_method} onChange={(e) => set('patent_method', e.target.value)} /></div>
+        <div className="field"><label htmlFor="pf-pm">특허반영공법</label><input id="pf-pm" className="input" list="pf-pm-list" placeholder="목록에서 고르거나 직접 입력" autoComplete="off" value={f.patent_method} onChange={(e) => set('patent_method', e.target.value)} />
+          <datalist id="pf-pm-list">{METHODS.map((m) => <option key={m} value={m} />)}</datalist></div>
         <div className="field"><label htmlFor="pf-pc">도급사</label><input id="pf-pc" className="input" value={f.prime_contractor} onChange={(e) => set('prime_contractor', e.target.value)} /></div>
         <div className="field"><label htmlFor="pf-pa">도급금액 (원)</label><input id="pf-pa" className="input num" inputMode="numeric" value={Number(f.prime_amount).toLocaleString('ko-KR')} onChange={(e) => set('prime_amount', num(e.target.value))} /></div>
         <div className="field"><label htmlFor="pf-sd">착공일</label><input id="pf-sd" type="date" className="input" value={f.start_date} onChange={(e) => set('start_date', e.target.value)} /></div>

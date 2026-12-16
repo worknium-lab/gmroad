@@ -4,10 +4,11 @@ import { sb, q, BUCKET } from '../../lib/supabase';
 import { download, signedUrls } from '../../lib/files';
 import { loadStructure, Structure, logAction } from '../../lib/data';
 import { useAuth } from '../../lib/auth';
-import { PHOTO_KINDS } from '../../lib/format';
+import { PHOTO_KINDS, WORK_TYPE } from '../../lib/format';
 import { useToast, useSigned, Loading, ErrorBox, Modal } from '../../lib/ui';
 import { Photo, UpItem, Tags, uploadPhotos, groupByDay, dayLabel, dayShort, hm, autoCaption } from '../../lib/photos';
-import { PhotoShell } from './PhotoShell';
+import { PhotoShell, useTypeQs } from './PhotoShell';
+import { useInShell } from '../../components/SitePicker';
 
 const PAGE = 240;
 const thumb = (p: Photo) => p.thumb_path || p.storage_path;
@@ -16,24 +17,32 @@ const thumb = (p: Photo) => p.thumb_path || p.storage_path;
    1) 프로젝트 고르기
    ===================================================================== */
 export function PhotoHome() {
+  const inShell = useInShell();
   const [rows, setRows] = useState<any[] | null>(null);
   const [err, setErr] = useState('');
   const [all, setAll] = useState(false);
-  useEffect(() => { q<any[]>(sb.rpc('photo_projects')).then(setRows).catch((e) => setErr(e.message)); }, []);
-  const list = (rows || []).filter((r) => all || r.status === 'active' || r.n > 0);
+  const [sp, setSp] = useSearchParams();
+  const type = WORK_TYPE[sp.get('type') || ''] ? sp.get('type')! : '';      // 왼쪽 메뉴의 공사 구분
+  useEffect(() => {
+    Promise.all([q<any[]>(sb.rpc('photo_projects')), q<any[]>(sb.from('projects').select('id, work_type'))])
+      .then(([ps, ts]) => { const m = new Map(ts.map((t) => [t.id, t.work_type])); setRows(ps.map((r) => ({ ...r, work_type: m.get(r.project_id) || null }))); }).catch((e) => setErr(e.message));
+  }, []);
+  const list = (rows || []).filter((r) => !type || r.work_type === type).filter((r) => all || r.status === 'active' || r.n > 0);
   const urls = useSigned(list.map((r) => r.cover));
   return (
     <PhotoShell title="GM 사진">
       {err && <ErrorBox msg={err} />}
       {!rows ? <Loading /> : <>
         <div className="row" style={{ justifyContent: 'space-between' }}>
+          {!inShell && <select aria-label="공사 구분" className="input" style={{ width: 160 }} value={type} onChange={(e) => setSp(e.target.value ? { type: e.target.value } : {}, { replace: true })}>
+            <option value="">공사 구분 전체</option>{Object.entries(WORK_TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}
           <span className="sub">프로젝트를 고르면 날짜별로 사진이 모여 있습니다.</span>
           <label className="row" style={{ gap: 6, fontSize: 13 }}><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> 사진 없는 끝난 현장도 보기</label>
         </div>
-        {!list.length && <div className="empty">볼 수 있는 프로젝트가 없습니다. 본사에 현장 배정을 요청하세요.</div>}
+        {!list.length && <div className="empty">{type ? `${WORK_TYPE[type]} 프로젝트가 없습니다. 위에서 ‘공사 구분 전체’를 고르면 모두 볼 수 있습니다.` : '볼 수 있는 프로젝트가 없습니다. 본사에 현장 배정을 요청하세요.'}</div>}
         <div className="pproj">
           {list.map((r) => (
-            <Link key={r.project_id} to={'/photos/' + r.project_id} className="pcard">
+            <Link key={r.project_id} to={'/photos/' + r.project_id + (type ? '?type=' + type : '')} className="pcard">
               <div className="cover">{r.cover && urls[r.cover] ? <img src={urls[r.cover]} alt="" loading="lazy" /> : <span>📷</span>}</div>
               <div className="meta"><b>{r.name}</b><span>{r.n ? `사진 ${r.n.toLocaleString()}장 · 최근 ${dayShort(r.last_day)}` : '아직 사진 없음'}{r.status !== 'active' ? ' · 끝난 현장' : ''}</span></div>
             </Link>))}
@@ -46,8 +55,10 @@ export function PhotoHome() {
 /* =====================================================================
    2) 프로젝트 사진첩: 날짜별 묶음 · 거르기 · 고르기 · 올리기
    ===================================================================== */
-export function PhotoAlbum() {
-  const { pid = '' } = useParams();
+/** 현장을 바꾸면 거르기 · 고른 사진도 새로 시작 */
+export function PhotoAlbum() { const { pid = '' } = useParams(); return <Album key={pid} pid={pid} />; }
+function Album({ pid }: { pid: string }) {
+  const tq = useTypeQs();
   const [sp, setSp] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
@@ -113,7 +124,7 @@ export function PhotoAlbum() {
     const items = [...picked].sort((a, b) => a.taken_at.localeCompare(b.taken_at)).map((p) => ({ photo_id: p.id, caption: autoCaption(p) }));
     try {
       const r = await q<any>(sb.from('photo_sheets').insert({ project_id: pid, title: `${proj?.name || ''} 사진대지`, per_page: items.length <= 2 ? 2 : 3, items }).select('id').single());
-      nav(`/photos/${pid}/sheets/${r.id}`);
+      nav(`/photos/${pid}/sheets/${r.id}${tq}`);
     } catch (e: any) { toast('사진대지를 만들지 못했습니다: ' + e.message); }
   };
   const downloadSel = async () => {
@@ -134,12 +145,12 @@ export function PhotoAlbum() {
   };
 
   const right = <>
-    <Link className="ib wide" to={`/photos/${pid}/sheets`}>사진대지</Link>
+    <Link className="ib wide" to={`/photos/${pid}/sheets${tq}`}>사진대지</Link>
     <button className="ib wide" aria-pressed={!!sel} onClick={() => setSel(sel ? null : new Set())}>{sel ? '끝' : '고르기'}</button>
   </>;
 
   return (
-    <PhotoShell title={proj?.name || '사진첩'} back="/photos" right={right}>
+    <PhotoShell title={proj?.name || '사진첩'} back={'/photos' + tq} right={right}>
       {err && <ErrorBox msg={err} />}
       <div className="pdays" role="group" aria-label="날짜">
         <button className={!day ? 'on' : ''} aria-pressed={!day} onClick={() => setDay('')}>전체 <small>{total.toLocaleString()}</small></button>

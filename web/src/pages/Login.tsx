@@ -16,7 +16,7 @@ export default function Login() {
   return (
     <div className="login">
       <section className="intro" aria-label="소개">
-        <div><b style={{ fontSize: 22, color: '#fff' }}>GM 통합관리</b><div style={{ fontSize: 14, color: '#9DAAC0', marginTop: 4 }}>지엠로드 · 지엠알 · OO엔지니어링</div></div>
+        <div><img src={import.meta.env.BASE_URL + 'symbol.png'} alt="" width={124} height={62} style={{ display: 'block', marginBottom: 14 }} /><b style={{ fontSize: 22, color: '#fff' }}>GM 통합관리</b><div style={{ fontSize: 14, color: '#9DAAC0', marginTop: 4 }}>지엠로드 · 지엠알 · OO엔지니어링</div></div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <h1>세 회사의 프로젝트와 현장을<br />한 곳에서 관리합니다</h1>
           <div className="feat" style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 15 }}>

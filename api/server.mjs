@@ -11,11 +11,13 @@ import { pushRoutes, startPushWorker } from './push/push.mjs';
 import { productRoutes } from './products/routes.mjs';
 import { photoRoutes } from './photos/routes.mjs';
 import { spaceRoutes, shareDownload, startSpaceWorker } from './space/routes.mjs';
+import { aiRoutes } from './ai/routes.mjs';
+import { ocrRoutes } from './ocr/routes.mjs';
 import { resume } from './meetings/process.mjs';
 import { startNoticeWorker } from './notices/sync.mjs';
 
 const PORT = Number(process.env.PORT || 3001);
-const PROFILE_FIELDS = ['name', 'company_id', 'role', 'emp_no', 'dept', 'rank', 'position', 'phone', 'email', 'address', 'hire_date', 'active'];
+const PROFILE_FIELDS = ['name', 'company_id', 'role', 'emp_no', 'dept', 'rank', 'position', 'phone', 'email', 'address', 'hire_date', 'leave_used_days', 'leave_used_on', 'active'];
 
 async function caller(req) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
@@ -27,8 +29,8 @@ async function caller(req) {
 }
 const isAdmin = (p) => p && ['system_admin', 'company_admin'].includes(p.role);
 
-async function body(req) {
-  let s = ''; for await (const c of req) { s += c; if (s.length > 5e6) throw new Error('too large'); }
+async function body(req, max = 5e6) {
+  let s = ''; for await (const c of req) { s += c; if (s.length > max) throw new Error('too large'); }
   return s ? JSON.parse(s) : {};
 }
 function send(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); }
@@ -85,6 +87,8 @@ const routes = {
   ...spaceRoutes,
   ...photoRoutes,
   ...productRoutes,
+  ...ocrRoutes,
+  ...aiRoutes,
   ...pushRoutes,
   ...licenseRoutes,
 };
@@ -101,7 +105,7 @@ http.createServer(async (req, res) => {
     const me = path === '/api/health' ? null : await caller(req);
     if (path !== '/api/health' && !me) return send(res, 401, { error: '로그인이 필요합니다' });
     await licenseGate(`${req.method} ${path}`);
-    send(res, 200, await fn(me, req.method === 'POST' ? await body(req) : {}));
+    send(res, 200, await fn(me, req.method === 'POST' ? await body(req, path === '/api/ocr' ? 26e6 : undefined) : {}));
   } catch (e) {
     if (Array.isArray(e)) return send(res, e[0], { error: e[1] });
     console.error(e); send(res, 500, { error: String(e.message || e) });

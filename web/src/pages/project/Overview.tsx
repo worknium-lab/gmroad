@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { sb, q } from '../../lib/supabase';
 import { Project } from '../../lib/data';
 import { useAuth } from '../../lib/auth';
-import { won, period, ROLE, dt } from '../../lib/format';
+import { won, period, ROLE, dt, workType } from '../../lib/format';
 import { useLoad, Pill, useToast, Modal } from '../../lib/ui';
 
 export default function Overview({ p }: { p: Project }) {
@@ -28,6 +28,7 @@ export default function Overview({ p }: { p: Project }) {
       <section className="card"><h2>기본정보</h2>
         <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '140px 1fr', gap: '10px 16px' }}>
           <dt className="sub">공사명</dt><dd style={{ margin: 0 }}>{p.name}</dd>
+          <dt className="sub">공사 구분</dt><dd style={{ margin: 0 }}>{workType(p.work_type)}</dd>
           <dt className="sub">발주처</dt><dd style={{ margin: 0 }}>{p.client || '-'}</dd>
           <dt className="sub">도급사 · 도급금액</dt><dd style={{ margin: 0 }}>{p.prime_contractor || '-'} · {won(p.prime_amount)}원</dd>
           <dt className="sub">하도급사(특허사)</dt><dd style={{ margin: 0 }}>{p.project_subcontracts.length ? p.project_subcontracts.map((s) => <div key={s.id}>{s.name} · {won(s.amount)}원 {s.is_patent && <Pill c="blue">특허</Pill>}</div>) : '-'}</dd>

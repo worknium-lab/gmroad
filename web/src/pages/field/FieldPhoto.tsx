@@ -10,7 +10,7 @@ import { useToast, useSigned } from '../../lib/ui';
 
 export default function FieldPhoto() {
   const { profile } = useAuth();
-  const { pid, report, ensureReport } = useField();
+  const { pid, report, ensureReport, hold } = useField();
   const toast = useToast();
   const cam = useRef<HTMLInputElement>(null); const alb = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -20,6 +20,7 @@ export default function FieldPhoto() {
   const [list, setList] = useState<any[]>([]);
   const [m, setM] = useState({ location_id: '', work_item_id: '', kind: '시공 중', memo: '', request_id: '' });
   const [busy, setBusy] = useState(false);
+  useEffect(() => { hold.current = busy ? '사진을 올리는 중입니다. 그래도 현장을 바꿀까요?' : files.length ? `아직 올리지 않은 사진 ${files.length}장이 있습니다. 현장을 바꾸면 사라집니다. 바꿀까요?` : ''; return () => { hold.current = ''; }; }, [files.length, busy]);
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   const urls = useSigned(list.map((p) => p.thumb_path || p.storage_path));
 

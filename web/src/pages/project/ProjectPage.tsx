@@ -29,6 +29,9 @@ export default function ProjectPage() {
   const { data: p, loading, error, reload } = useLoad(() => getProject(id), [id]);
   if (loading) return <Loading />;
   if (error || !p) return <ErrorBox msg={error || '프로젝트를 찾을 수 없습니다'} />;
+  // 하도급(특허)은 문서 탭이 다름: ② 하도급 서류 6종, ⑤ 공사서류 없음. 현장 탭은 공사 구분과 관계없이 같음
+  const isSub = p.work_type === 'subcontract';
+  const docTabs = TABS.slice(0, 5).filter(([k]) => !isSub || k !== 'construction').map(([k, l]) => [k, isSub && k === 'docs' ? '② 하도급 서류' : l]);
   const subSum = p.project_subcontracts.reduce((s, x) => s + Number(x.amount || 0), 0);
 
   return (
@@ -44,13 +47,14 @@ export default function ProjectPage() {
           <div><div className="muted">도급금액</div><b className="num" style={{ fontSize: 17 }}>{won(p.prime_amount)}</b></div>
           <div><div className="muted">하도급액 ({p.project_subcontracts.length}곳)</div><b className="num" style={{ fontSize: 17 }}>{won(subSum)}</b></div>
           <div style={{ minWidth: 130 }}><div className="muted">공정률</div><b style={{ fontSize: 17 }}>{pct(p.summary?.progress_pct)}</b><Bar v={Number(p.summary?.progress_pct || 0)} /></div>
+          <Link className="btn sm" to={`/space/cloud?at=project/${(p.start_date || (p as any).created_at).slice(0, 4)}/${id}`}>클라우드</Link>
           {canEdit && <button className="btn sm" onClick={() => setEdit(true)}>정보 수정</button>}
         </div>
       </section>
       <ProjectAlerts key={id} pid={id} />
       <div role="tablist" aria-label="프로젝트 탭" className="tabs scroll">
         <span className="lbl">문서</span>
-        {TABS.slice(0, 5).map(([k, l]) => <Link key={k} role="tab" aria-selected={tab === k} to={`/projects/${id}/${k}`} className={tab === k ? 'on' : ''}>{l}</Link>)}
+        {docTabs.map(([k, l]) => <Link key={k} role="tab" aria-selected={tab === k} to={`/projects/${id}/${k}`} className={tab === k ? 'on' : ''}>{l}</Link>)}
       </div>
       <div role="tablist" aria-label="현장 탭" className="tabs scroll" style={{ marginTop: -8 }}>
         <span className="lbl" style={{ color: 'var(--teal)' }}>현장</span>
@@ -58,8 +62,8 @@ export default function ProjectPage() {
       </div>
 
       {tab === 'overview' && <Overview p={p} />}
-      {tab === 'docs' && <Docs pid={id} mode="design" />}
-      {tab === 'construction' && <Docs pid={id} mode="construction" />}
+      {(tab === 'docs' || (isSub && tab === 'construction')) && <Docs key={isSub ? 'sub' : 'design'} pid={id} mode={isSub ? 'sub' : 'design'} />}
+      {!isSub && tab === 'construction' && <Docs pid={id} mode="construction" />}
       {tab === 'structure' && <Structure pid={id} />}
       {tab === 'site' && <Site pid={id} />}
       {tab === 'progress' && <Progress pid={id} onChange={reload} />}

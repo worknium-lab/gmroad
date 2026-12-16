@@ -70,7 +70,7 @@ export default function MeetingCard({ m, members, todos, onChange, focus }: { m:
       {busy && <div className="banner"><span>⏳ {m.progress || '정리하는 중'} — 다른 일을 하셔도 됩니다. 끝나면 알아서 바뀝니다.</span></div>}
       {m.status === 'error' && <div className="banner red"><span>정리하다 멈췄습니다: {m.error}</span>{editable && <button className="btn sm" onClick={() => run()}>다시 정리</button>}</div>}
       {m.status === 'draft' && editable && (m.audio_path || m.pages?.length || m.note_text) && !busy && <div className="banner blue"><span>아직 정리하지 않았습니다.</span><button className="btn sm pri" onClick={() => run()}>받아쓰기 · 요약 시작</button></div>}
-      {m.status === 'transcribed' && !s.one_line && <div className="muted">받아쓰기는 끝났습니다. 요약은 서버에 Claude API 키가 있어야 자동으로 만들어집니다. '요약 고치기'로 직접 적을 수도 있습니다.</div>}
+      {m.status === 'transcribed' && !s.one_line && <div className="muted">받아쓰기는 끝났습니다. 요약은 관리자 › AI 설정에 API 키를 넣어야 자동으로 만들어집니다. '요약 고치기'로 직접 적을 수도 있습니다.</div>}
 
       {s.one_line && <p style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{s.one_line}</p>}
       {!!s.decisions?.length && <div><b style={{ color: 'var(--blue)' }}>결정사항</b><ul>{s.decisions.map((d, i) => <li key={i}>{d}</li>)}</ul></div>}

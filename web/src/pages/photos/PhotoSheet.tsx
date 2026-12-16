@@ -6,7 +6,7 @@ import { loadStructure, Structure, logAction } from '../../lib/data';
 import { dt } from '../../lib/format';
 import { useToast, useSigned, Loading, ErrorBox, Modal, Seg } from '../../lib/ui';
 import { Photo, autoCaption, groupByDay, dayLabel, dayShort } from '../../lib/photos';
-import { PhotoShell } from './PhotoShell';
+import { PhotoShell, useTypeQs } from './PhotoShell';
 
 type Item = { photo_id: string; caption: string };
 type Sheet = { id: string; project_id: string; title: string; per_page: number; items: Item[]; updated_at: string; created_at: string; profiles?: { name: string | null } | null };
@@ -17,8 +17,9 @@ export const LAYOUT: Record<number, { cols: number; rows: number; label: string 
 const dotDay = (d: string) => { const [y, m, dd] = d.split('-').map(Number); return `${y}. ${m}. ${dd}.`; };
 
 /* ---------- 사진대지 목록 ---------- */
-export function SheetList() {
-  const { pid = '' } = useParams();
+export function SheetList() { const { pid = '' } = useParams(); return <Sheets key={pid} pid={pid} />; }
+function Sheets({ pid }: { pid: string }) {
+  const tq = useTypeQs();
   const [rows, setRows] = useState<Sheet[] | null>(null);
   const [proj, setProj] = useState<any>(null);
   const [err, setErr] = useState('');
@@ -30,13 +31,13 @@ export function SheetList() {
     try { await q(sb.from('photo_sheets').delete().eq('id', s.id)); toast('지웠습니다'); load(); } catch (e: any) { toast(e.message); }
   };
   return (
-    <PhotoShell title={`${proj?.name || ''} 사진대지`} back={'/photos/' + pid}>
+    <PhotoShell title={`${proj?.name || ''} 사진대지`} back={'/photos/' + pid + tq}>
       {err && <ErrorBox msg={err} />}
       <div className="banner blue"><span>사진첩에서 <b>[고르기]</b> → 사진을 누르고 → <b>[사진대지 만들기]</b>를 누르면 새 사진대지가 생깁니다.</span></div>
       {!rows ? <Loading /> : !rows.length ? <div className="empty">아직 만든 사진대지가 없습니다.</div> :
         <div className="slist">{rows.map((s) => (
           <div key={s.id} className="sitem">
-            <Link to={`/photos/${pid}/sheets/${s.id}`}><b>{s.title}</b><span className="muted">사진 {s.items.length}장 · 한 쪽 {LAYOUT[s.per_page]?.label} · {s.profiles?.name || '-'} · {dt(s.updated_at)}</span></Link>
+            <Link to={`/photos/${pid}/sheets/${s.id}${tq}`}><b>{s.title}</b><span className="muted">사진 {s.items.length}장 · 한 쪽 {LAYOUT[s.per_page]?.label} · {s.profiles?.name || '-'} · {dt(s.updated_at)}</span></Link>
             <button className="btn sm danger" onClick={() => del(s)}>지우기</button>
           </div>))}
         </div>}
@@ -59,6 +60,8 @@ export function SheetEditor() {
   const [busyX, setBusyX] = useState(false);
   const [err, setErr] = useState('');
   const timer = useRef<any>();
+  const last = useRef<Sheet | null>(null);
+  const tq = useTypeQs();
 
   const locName = useMemo(() => { const m = new Map<string, string>(); st?.facilities.forEach((fa) => fa.locations.forEach((l) => m.set(l.id, `${fa.name} ${l.name}`))); return (id: string | null) => (id && m.get(id)) || ''; }, [st]);
   const workName = useMemo(() => { const m = new Map(st?.works.map((w) => [w.id, w.name])); return (id: string | null) => (id && m.get(id)) || ''; }, [st]);
@@ -90,9 +93,9 @@ export function SheetEditor() {
   const change = (patch: Partial<Sheet>) => {
     if (!s) return;
     const n = { ...s, ...patch }; setS(n); setDirty(true);
-    clearTimeout(timer.current); timer.current = setTimeout(() => save(n), 900);
+    last.current = n; clearTimeout(timer.current); timer.current = setTimeout(() => { last.current = null; save(n); }, 900);
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => { clearTimeout(timer.current); if (last.current) save(last.current); }, []);      // 바로 다른 메뉴로 가도 마지막 고친 것까지 저장
 
   const items = (s?.items || []).filter((i) => photos[i.photo_id]);
   const missing = (s?.items.length || 0) - items.length;
@@ -118,11 +121,11 @@ export function SheetEditor() {
   };
   const print = async () => { if (dirty) await save(s!); window.print(); };
 
-  if (err) return <PhotoShell title="사진대지" back={`/photos/${pid}/sheets`}><ErrorBox msg={err} /></PhotoShell>;
-  if (!s) return <PhotoShell title="사진대지" back={`/photos/${pid}/sheets`}><Loading /></PhotoShell>;
+  if (err) return <PhotoShell title="사진대지" noPick back={`/photos/${pid}/sheets${tq}`}><ErrorBox msg={err} /></PhotoShell>;
+  if (!s) return <PhotoShell title="사진대지" noPick back={`/photos/${pid}/sheets${tq}`}><Loading /></PhotoShell>;
 
   return (
-    <PhotoShell title="사진대지" back={`/photos/${pid}/sheets`} right={<span className="saved">{saving ? '저장 중…' : dirty ? '고치는 중' : '저장됨'}</span>}>
+    <PhotoShell title="사진대지" noPick back={`/photos/${pid}/sheets${tq}`} right={<span className="saved">{saving ? '저장 중…' : dirty ? '고치는 중' : '저장됨'}</span>}>
       <div className="sheet-tools no-print">
         <div className="field" style={{ flex: '2 1 260px' }}><label htmlFor="stt">제목</label><input id="stt" className="input" value={s.title} onChange={(e) => change({ title: e.target.value })} /></div>
         <div className="field" style={{ flex: '1 1 300px' }}><span>한 쪽에 몇 장</span>
@@ -181,7 +184,7 @@ export function SheetEditor() {
         change({ items: [...s.items, ...ps.sort((a, b) => a.taken_at.localeCompare(b.taken_at)).map((p) => ({ photo_id: p.id, caption: autoCaption(p) }))] });
         setPick(false);
       }} />}
-      <button className="btn no-print" style={{ alignSelf: 'flex-start' }} onClick={() => nav('/photos/' + pid)}>‹ 사진첩으로</button>
+      <button className="btn no-print" style={{ alignSelf: 'flex-start' }} onClick={() => nav('/photos/' + pid + tq)}>‹ 사진첩으로</button>
     </PhotoShell>
   );
 }

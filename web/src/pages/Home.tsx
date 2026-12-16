@@ -31,8 +31,8 @@ export default function Home() {
   return (
     <>
       <div className="row between">
-        <div><h1>안녕하세요, {profile?.name || profile?.username} 님</h1><p className="sub" style={{ margin: '4px 0 0' }}>{dateK(today())} · 오늘 확인할 일을 모았습니다.</p></div>
-        <Link to="/projects" className="btn pri">프로젝트 목록</Link>
+        <div><h1>건설 프로젝트</h1><p className="sub" style={{ margin: '4px 0 0' }}>안녕하세요, {profile?.name || profile?.username} 님 · {dateK(today())} · 오늘 확인할 일을 모았습니다.</p></div>
+        <Link to="/projects" className="btn pri">프로젝트 리스트</Link>
       </div>
       <div className="grid g4">
         <div className="stat"><span className="l">진행 중 프로젝트</span><span className="v">{d.projects.length}</span></div>

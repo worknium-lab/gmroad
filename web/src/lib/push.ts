@@ -17,7 +17,7 @@ export function deviceName() {
 
 async function reg() {
   const r = await navigator.serviceWorker.getRegistration();
-  return r || navigator.serviceWorker.register('/sw.js');
+  return r || navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js');
 }
 
 export async function pushState(): Promise<PushState> {

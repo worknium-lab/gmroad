@@ -1,7 +1,8 @@
 // 회의록 처리 순서: 녹음 받아쓰기 → 수기 · 노트 글자 인식 → 요약 · 할 일
 // 한 번에 하나씩 (작은 서버에서 받아쓰기가 CPU를 많이 씀)
 import { admin } from '../lib.mjs';
-import { aiEnabled, transcribe, summarize, readPage } from './ai.mjs';
+import { aiFor } from '../ai/client.mjs';
+import { transcribe, summarize, readPage } from './ai.mjs';
 
 const BUCKET = 'project-files';
 const queue = [];
@@ -52,6 +53,8 @@ export async function run(job) {
   if (!m) return;
   try {
     const gl = await glossaryOf(m.project_id, m);
+    const { data: pj } = await admin.from('projects').select('company_id').eq('id', m.project_id).single();
+    const ai = await aiFor(pj?.company_id);      // 그 프로젝트 회사의 AI 설정
     let transcript = m.transcript || [];
     let audioSeconds = m.audio_seconds;
     // 1) 받아쓰기
@@ -65,25 +68,25 @@ export async function run(job) {
     // 2) 수기 · 노트 글자 인식
     let pages = m.pages || [];
     const need = pages.map((p, i) => [p, i]).filter(([p]) => p.path && (job.ocr || !p.text) && !p.manual);
-    if (need.length && aiEnabled()) {
+    if (need.length && ai) {
       for (const [p, i] of need) {
         await set(m.id, { status: 'processing', progress: `글자 인식 중 (${i + 1}/${pages.length}쪽)`, error: null });
         const buf = await download(p.path);
         const type = /\.png$/i.test(p.path) ? 'image/png' : /\.webp$/i.test(p.path) ? 'image/webp' : 'image/jpeg';
-        const r = await readPage(buf, type, gl);
+        const r = await readPage(ai, buf, type, gl);
         pages = pages.map((x, k) => (k === i ? { ...x, text: r.text || '', unsure: r.unsure || [] } : x));
         await set(m.id, { pages });
       }
     }
     // 3) 요약 · 할 일
     const hasText = transcript.length || pages.some((p) => p.text) || (m.note_text || '').trim();
-    if (!aiEnabled() || !hasText || job.skipSummary) {
-      await set(m.id, { status: hasText ? 'transcribed' : 'draft', progress: null, error: !aiEnabled() && hasText ? null : m.error });
+    if (!ai || !hasText || job.skipSummary) {
+      await set(m.id, { status: hasText ? 'transcribed' : 'draft', progress: null, error: !ai && hasText ? null : m.error });
       return;
     }
     await set(m.id, { status: 'processing', progress: '요약 · 할 일 정리 중', error: null });
     const people = await members(m.project_id);
-    const s = await summarize({ ...m, transcript, pages }, { members: people.map((x) => x.name || x.username), glossary: gl });
+    const s = await summarize(ai, { ...m, transcript, pages }, { members: people.map((x) => x.name || x.username), glossary: gl });
     const summary = { one_line: s.one_line || '', agenda: s.agenda || [], decisions: s.decisions || [], open_issues: s.open_issues || [] };
     // 요약에서 뽑은 할 일은 새로 바꾸고, 사람이 넣은 할 일은 그대로
     await admin.from('meeting_todos').delete().eq('meeting_id', m.id).eq('source', 'ai').eq('done', false);

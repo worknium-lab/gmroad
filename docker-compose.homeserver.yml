@@ -1,0 +1,9 @@
+# 홈 서버 전용: 워크니움 홈페이지(worknium-site)가 /gmroad/ 를 넘겨 줄 수 있게 같은 네트워크에 연결
+#   서버 .env 에  COMPOSE_FILE=docker-compose.yml:docker-compose.homeserver.yml:docker-compose.override.yml
+services:
+  web:
+    networks:
+      default: {}
+      site: { aliases: [gmroad-web] }
+networks:
+  site: { name: server-run_default, external: true }

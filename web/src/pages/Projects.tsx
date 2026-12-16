@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { listProjects } from '../lib/data';
-import { won, eok, pct, period, STATUS } from '../lib/format';
+import { won, eok, pct, period, STATUS, WORK_TYPE, workType } from '../lib/format';
 import { useLoad, Loading, ErrorBox, Pill, Bar, Seg, Empty } from '../lib/ui';
 import ProjectForm from '../components/ProjectForm';
 
@@ -13,7 +13,11 @@ export default function Projects() {
   const [status, setStatus] = useState('active');
   const [kw, setKw] = useState('');
   const [form, setForm] = useState(false);
-  const { data, loading, error, reload } = useLoad(() => listProjects(company), [company]);
+  const [sp, setSp] = useSearchParams();
+  const type = WORK_TYPE[sp.get('type') || ''] ? sp.get('type')! : '';      // 왼쪽 메뉴의 공사 구분
+  const { data: all, loading, error, reload } = useLoad(() => listProjects(company), [company]);
+  const data = useMemo(() => (type ? (all || []).filter((p) => p.work_type === type) : all), [all, type]);
+  const none = (all || []).filter((p) => !p.work_type).length;
   const coName = (id: string) => companies.find((c) => c.id === id)?.name || '';
   const rows = useMemo(() => (data || []).filter((p) => (status === 'all' || p.status === status) && (!kw || p.name.includes(kw) || (p.client || '').includes(kw))), [data, status, kw]);
 
@@ -38,15 +42,19 @@ export default function Projects() {
   return (
     <>
       <div className="row between">
-        <div><h1>프로젝트</h1><p className="sub" style={{ margin: '4px 0 0' }}>진행 {stats.active} · 완료 {stats.done}</p></div>
+        <div><h1>{type ? WORK_TYPE[type] : '프로젝트 리스트'}</h1><p className="sub" style={{ margin: '4px 0 0' }}>진행 {stats.active} · 완료 {stats.done}</p></div>
         <div className="row">
           <Seg label="보기" value={view} onChange={setView} items={[['list', '목록'], ['stats', '통계'], ['prog', '공정률 현황']]} />
           {canEdit && <button className="btn pri" onClick={() => setForm(true)}>+ 프로젝트 등록</button>}
         </div>
       </div>
 
+      {none > 0 && <div className="banner"><span>공사 구분이 없는 프로젝트가 {none}건 있습니다. 프로젝트의 ‘정보 수정’에서 직접낙찰 · 하도급(특허) · 1식공사를 고르면 해당 메뉴에 나옵니다.{type && <> <Link to="/projects">전체 리스트 보기</Link></>}</span></div>}
+
       {view === 'list' && <>
         <div className="row">
+          <select aria-label="공사 구분" className="input" style={{ width: 160 }} value={type} onChange={(e) => setSp(e.target.value ? { type: e.target.value } : {})}>
+            <option value="">공사 구분 전체</option>{Object.entries(WORK_TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           <select aria-label="상태" className="input" style={{ width: 140 }} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="all">전체</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           <input aria-label="검색" className="input" style={{ width: 260 }} placeholder="공사명 · 발주처 검색" value={kw} onChange={(e) => setKw(e.target.value)} />
@@ -56,7 +64,7 @@ export default function Projects() {
             <thead><tr><th>공사명 · 회사</th><th>발주처</th><th>도급사 · 도급금액</th><th>하도급사(특허사) · 하도급액</th><th>공사기간</th><th>특허반영공법</th><th className="r">공정률</th></tr></thead>
             <tbody>{rows.map((p) => (
               <tr key={p.id} className="click" onClick={() => nav(`/projects/${p.id}`)}>
-                <td><Link to={`/projects/${p.id}`} onClick={(e) => e.stopPropagation()}><b>{p.name}</b></Link><div className="muted">{coName(p.company_id)} · {STATUS[p.status]}</div></td>
+                <td><Link to={`/projects/${p.id}`} onClick={(e) => e.stopPropagation()}><b>{p.name}</b></Link><div className="muted">{workType(p.work_type)} · {coName(p.company_id)} · {STATUS[p.status]}</div></td>
                 <td>{p.client || '-'}</td>
                 <td>{p.prime_contractor || '-'}<div className="num" style={{ fontWeight: 700, marginTop: 4 }}>{won(p.prime_amount)}</div></td>
                 <td>{p.project_subcontracts.length ? p.project_subcontracts.map((s) => (
@@ -91,7 +99,7 @@ export default function Projects() {
             </Link>))}
         </section>)}
 
-      {form && <ProjectForm onClose={() => setForm(false)} onSaved={(id) => { setForm(false); reload(); nav(`/projects/${id}`); }} />}
+      {form && <ProjectForm workType={type} onClose={() => setForm(false)} onSaved={(id) => { setForm(false); reload(); nav(`/projects/${id}`); }} />}
     </>
   );
 }

@@ -36,13 +36,13 @@ export function LicenseBanner() {
 
 /** 차단 화면 (관리자는 라이선스 화면으로 갈 수 있음) */
 export function LicenseBlocked() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isSys } = useAuth();
   const { info } = useLicense();
   return (
     <div className="spin" style={{ flexDirection: 'column', gap: 14, textAlign: 'center', padding: 24 }}>
       <h1 style={{ fontSize: 22 }}>사용이 중지되었습니다</h1>
       <p className="sub" style={{ maxWidth: 440, margin: 0 }}>라이선스 사용 기간{info ? `(${k(info.paid_until)})` : ''}과 백업 기간이 끝났습니다. 데이터는 이 서버에 그대로 보관되어 있으며, 사용료가 확인되면 바로 다시 열립니다.</p>
-      {isAdmin ? <Link className="btn pri" to="/admin/license">라이선스 확인 · 파일 올리기</Link> : <p className="muted">회사 관리자에게 문의하세요.</p>}
+      {isAdmin ? <Link className="btn pri" to={isSys ? '/admin/license/assign' : '/admin/license'}>{isSys ? '라이선스 할당' : '라이선스 보기 · 지금 확인'}</Link> : <p className="muted">회사 관리자에게 문의하세요.</p>}
       <button className="link" onClick={() => import('./push').then((m) => m.logout())}>로그아웃</button>
     </div>
   );

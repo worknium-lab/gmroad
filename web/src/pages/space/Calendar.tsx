@@ -8,7 +8,9 @@ import { CATS } from '../../lib/space';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export default function CalendarPage() {
+/** onChange 를 주면 공용공간 대시보드 안에 넣는 모양 (다가오는 일정은 대시보드가 따로 보여 줌) */
+export default function CalendarPage({ onChange }: { onChange?: () => void }) {
+  const embed = !!onChange;
   const { company, companies, canEdit, profile, isAdmin } = useAuth();
   const [cur, setCur] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [off, setOff] = useState<Set<string>>(new Set());
@@ -28,7 +30,7 @@ export default function CalendarPage() {
   return (
     <>
       <div className="row between">
-        <h1>회사 일정</h1>
+        {embed ? <h2>회사 일정</h2> : <h1>회사 일정</h1>}
         <div className="row">
           <button className="btn sm" onClick={() => setCur(new Date(cur.getFullYear(), cur.getMonth() - 1, 1))} aria-label="이전 달">‹</button>
           <b style={{ fontSize: 18, minWidth: 110, textAlign: 'center' }}>{cur.getFullYear()}년 {cur.getMonth() + 1}월</b>
@@ -44,7 +46,7 @@ export default function CalendarPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
           {'일월화수목금토'.split('').map((w, i) => <div key={w} style={{ padding: 8, textAlign: 'center', fontWeight: 700, fontSize: 13, background: 'var(--head)', color: i === 0 ? 'var(--red-s)' : i === 6 ? 'var(--blue)' : undefined }}>{w}</div>)}
           {days.map((d) => { const s = ymd(d); const inM = d.getMonth() === cur.getMonth(); const list = on(d); return (
-            <div key={s} style={{ minHeight: 104, borderTop: '1px solid var(--line-2)', borderLeft: d.getDay() ? '1px solid var(--line-2)' : undefined, padding: 4, background: s === today ? '#FFF8E1' : inM ? '#fff' : '#FAFBFC', cursor: canEdit ? 'pointer' : undefined }}
+            <div key={s} style={{ minHeight: embed ? 116 : 104, borderTop: '1px solid var(--line-2)', borderLeft: d.getDay() ? '1px solid var(--line-2)' : undefined, padding: 4, background: s === today ? '#FFF8E1' : inM ? '#fff' : '#FAFBFC', cursor: canEdit ? 'pointer' : undefined }}
               onClick={() => canEdit && setEdit({ title: '', starts_on: s, ends_on: '', category: '전사', company_id: '', time_text: '', place: '', note: '' })}>
               <div style={{ fontSize: 12, fontWeight: s === today ? 700 : 400, color: !inM ? 'var(--muted)' : d.getDay() === 0 ? 'var(--red-s)' : d.getDay() === 6 ? 'var(--blue)' : undefined }}>{d.getDate()}</div>
               {list.slice(0, 4).map((e) => <button key={e.id} onClick={(ev) => { ev.stopPropagation(); setEdit(e); }} title={e.title}
@@ -54,15 +56,15 @@ export default function CalendarPage() {
             </div>); })}
         </div>
       </section>
-      <section className="card">
+      {!embed && <section className="card">
         <h2>다가오는 일정</h2>
         {upcoming.map((e) => <div key={e.id} className="row" style={{ borderTop: '1px solid var(--line-2)', paddingTop: 6 }}>
           <span style={{ width: 10, height: 10, borderRadius: 3, background: CATS[e.category] }} /><b className="num">{e.starts_on.slice(5)}{e.ends_on ? '~' + e.ends_on.slice(5) : ''}</b>
           <button className="link" style={{ border: 0, background: 'none', cursor: 'pointer', textAlign: 'left' }} onClick={() => setEdit(e)}>{e.title}</button>
           <span className="muted">{e.category === '회사' ? coName(e.company_id) : e.category}{e.place ? ' · ' + e.place : ''}</span></div>)}
         {!upcoming.length && <span className="sub">다가오는 일정이 없습니다.</span>}
-      </section>
-      {edit && <EventEdit e={edit} canWrite={canEdit && (!edit.id || edit.created_by === profile?.id || isAdmin) && !edit.post_id} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); data.reload(); }} />}
+      </section>}
+      {edit && <EventEdit e={edit} canWrite={canEdit && (!edit.id || edit.created_by === profile?.id || isAdmin) && !edit.post_id} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); data.reload(); onChange?.(); }} />}
     </>
   );
 }

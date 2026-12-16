@@ -49,6 +49,7 @@ export default function Boq({ pid, p }: { pid: string; p: any }) {
   const view: View = asked || (list.length ? 'boq' : 'flow');
   const boqDocs = (docs.data || []).filter((d) => d.category === 'design_boq');
   const contractAmt = (docs.data || []).find((d) => d.category === 'contract' && d.subcategory === '도급계약서' && d.contract_amount)?.contract_amount || p.prime_amount;
+  const docTab = p.work_type === 'subcontract' ? '② 하도급 서류' : '② 설계 · 계약서류';
   const design = list.filter((r) => r.kind === 'design');
   const contracts = list.filter((r) => r.kind === 'contract');
   const finals = list.filter((r) => r.kind === 'final');
@@ -102,8 +103,8 @@ export default function Boq({ pid, p }: { pid: string; p: any }) {
         <BoqFlow list={list} cur={cur} onPick={(id) => go('boq', id)}
           onWizard={() => setWizard(true)} onChange={() => setMkChange(true)} changeDraft={changeDraft} />
         <section className="card">
-          <div className="card-h"><h2>설계내역서 가져오기</h2><span className="muted">② 설계 · 계약서류 › 설계내역서에 올린 엑셀</span></div>
-          {boqDocs.length === 0 && <span className="sub">② 설계 · 계약서류 탭의 '설계내역서'에 엑셀(xlsx)을 먼저 올려 주세요.</span>}
+          <div className="card-h"><h2>설계내역서 가져오기</h2><span className="muted">{docTab} › 설계내역서에 올린 엑셀</span></div>
+          {boqDocs.length === 0 && <span className="sub">{docTab} 탭의 '설계내역서'에 엑셀(xlsx)을 먼저 올려 주세요.</span>}
           {boqDocs.map((d) => {
             const done = list.find((r) => r.source_document_id === d.id);
             return (

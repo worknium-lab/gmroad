@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../lib/auth';
 import { api } from '../../lib/supabase';
 import { useLicense } from '../../lib/license';
 import { useToast, Loading, ErrorBox, Pill } from '../../lib/ui';
@@ -7,7 +9,13 @@ import { dt } from '../../lib/format';
 const MODE: Record<string, [string, string]> = { normal: ['정상', 'green'], notice: ['미입금 알림', 'orange'], grace: ['유예', 'orange'], readonly: ['읽기 전용', 'red'], blocked: ['차단', 'red'] };
 const k = (d?: string | null) => { if (!d) return '-'; const [y, m, dd] = d.split('-').map(Number); return `${y}년 ${m}월 ${dd}일`; };
 
-export default function LicensePage() {
+/** 관리자: 상태 보기 · 지금 확인 */
+export default function LicensePage() { return <LicenseView />; }
+/** 시스템관리자: 이 서버에 라이선스 넣기 */
+export function LicenseAssign() { return <LicenseView assign />; }
+
+function LicenseView({ assign }: { assign?: boolean }) {
+  const { isSys } = useAuth();
   const toast = useToast();
   const { reload } = useLicense();
   const [s, setS] = useState<any>(null);
@@ -21,7 +29,7 @@ export default function LicensePage() {
   const m = MODE[s.mode] || [s.mode, ''];
   const run = async (fn: () => Promise<any>, ok: (r: any) => string) => { setBusy(true); try { const r = await fn(); toast(ok(r)); } catch (e: any) { toast(e.message); } await load(); await reload(); setBusy(false); };
   return (<>
-    <div className="row between"><div><h1>라이선스</h1><p className="sub" style={{ margin: '4px 0 0' }}>WORKNIUM이 전자서명한 라이선스로만 사용 기한이 바뀝니다. 이 화면이나 DB에서 직접 고칠 수 없습니다.</p></div></div>
+    <div className="row between"><div><h1>{assign ? '라이선스 할당' : '라이선스 보기'}</h1><p className="sub" style={{ margin: '4px 0 0' }}>{assign ? '워크니움이 고객사에 주는 라이선스를 이 서버에 넣는 화면입니다. 사용 기한은 워크니움 라이선스 관리 화면에서 정합니다.' : 'WORKNIUM이 전자서명한 라이선스로만 사용 기한이 바뀝니다. 이 화면이나 DB에서 직접 고칠 수 없습니다.'}</p></div>{!assign && isSys && <Link className="btn" to="/admin/license/assign">라이선스 할당 ›</Link>}</div>
     <div className="grid g4">
       <div className="stat"><span className="l">상태</span><span className="v"><Pill c={m[1]}>{m[0]}</Pill></span>{s.tampered && <span className="s" style={{ color: 'var(--red)' }}>{s.tamper_note || '변조 확인 중'}</span>}</div>
       <div className="stat"><span className="l">사용 기한</span><span className="v" style={{ fontSize: 20 }}>{k(s.paid_until)}</span><span className="s">매월 10일까지 다음 달분 선불</span></div>
@@ -39,9 +47,9 @@ export default function LicensePage() {
       {s.admin && <div className="row"><button className="btn pri" disabled={busy || !s.configured} onClick={() => run(() => api('/api/license/check-now', {}), (r) => (r.ok ? `확인했습니다 — 사용 기한 ${k(r.paid_until)}` : '확인 실패: ' + r.error))}>{busy ? '확인 중…' : '지금 확인'}</button>
         <span className="muted">입금 직후 바로 풀고 싶을 때 누르세요. 평소에는 하루 1번 자동으로 확인합니다.</span></div>}
     </section>
-    {s.admin && <section className="card">
+    {assign && <section className="card">
       <h2>라이선스 파일 붙여 넣기 (인터넷이 안 되는 서버)</h2>
-      <p className="sub" style={{ margin: 0 }}>위의 <b>설치 번호</b>를 WORKNIUM에 알려 주면 이 서버 전용 라이선스 파일(GMLIC1.로 시작하는 글자)을 보내 드립니다. 다른 서버용 파일이나 고친 파일은 들어가지 않습니다.</p>
+      <p className="sub" style={{ margin: 0 }}>위의 <b>설치 번호</b>로 만든 이 서버 전용 라이선스 파일(GMLIC1.로 시작하는 글자)을 넣습니다. 다른 서버용 파일이나 고친 파일은 들어가지 않습니다.</p>
       <textarea className="input" rows={4} style={{ fontFamily: 'monospace', fontSize: 12 }} value={tok} onChange={(e) => setTok(e.target.value)} placeholder="GMLIC1.…" aria-label="라이선스 파일 내용" />
       <div className="row"><input type="file" accept=".lic,.txt" aria-label="라이선스 파일 고르기" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setTok((await f.text()).trim()); }} />
         <button className="btn pri" disabled={busy || !tok.trim().startsWith('GMLIC1.')} onClick={() => run(() => api('/api/license/upload', { token: tok }), (r) => `반영했습니다 — 사용 기한 ${k(r.paid_until)}`)}>올리기</button></div>

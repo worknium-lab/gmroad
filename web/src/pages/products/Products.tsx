@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { sb, q, api } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
 import { won, today } from '../../lib/format';
@@ -121,7 +121,10 @@ export function ProductList() {
   const { profile } = useAuth();
   const nav = useNavigate();
   const { d, err, reload } = useProductData();
-  const [kind, setKind] = useState<'all' | '관급' | '사급'>('all');
+  const [sp, setSp] = useSearchParams();
+  const kind: 'all' | '관급' | '사급' = sp.get('kind') === 'gov' ? '관급' : sp.get('kind') === 'private' ? '사급' : 'all';      // 왼쪽 메뉴의 관급자재 · 사급자재
+  const setKind = (k: string) => setSp(k === 'all' ? {} : { kind: k === '관급' ? 'gov' : 'private' });
+  const title = kind === 'all' ? '제품 목록' : kind + '자재';
   const [qs, setQs] = useState('');
   const [sort, setSort] = useState<'amount' | 'name' | 'new'>('amount');
   const [stop, setStop] = useState(false);
@@ -137,10 +140,10 @@ export function ProductList() {
   const covers = list.map((p) => p.product_photos?.[0]).filter(Boolean).map((x) => x!.thumb_path || x!.storage_path);
   useEffect(() => { if (covers.length) spaceUrls(covers).then(setUrls); }, [covers.join('|')]);
   if (err) return <ErrorBox msg={err} />;
-  if (!d) return <><Head title="제품 목록" /><Loading /></>;
+  if (!d) return <><Head title={title} /><Loading /></>;
   const n = (k: string) => d.products.filter((p) => (k === 'all' || p.kind === k) && (stop || p.active)).length;
   return (<>
-    <Head title="제품 목록" right={canWrite(profile) && <button className="btn pri" onClick={() => setEdit(true)}>＋ 제품 등록</button>} />
+    <Head title={title} right={canWrite(profile) && <button className="btn pri" onClick={() => setEdit(true)}>＋ 제품 등록</button>} />
     <div className="row">
       <div className="seg" role="group" aria-label="구분">{([['all', '전체'], ['관급', '관급'], ['사급', '사급']] as const).map(([k, l]) => <button key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{l} {n(k)}</button>)}</div>
       <input className="input" type="search" style={{ flex: '1 1 240px' }} placeholder="제품명 · 규격 · 물품식별번호 · 제조사 검색" value={qs} onChange={(e) => setQs(e.target.value)} aria-label="검색" />
@@ -154,7 +157,7 @@ export function ProductList() {
           <div className="bd">
             <div className="row" style={{ gap: 4 }}><KindPill k={p.kind} />{p.category && <Pill>{p.category}</Pill>}{!p.active && <Pill c="red">판매 중단</Pill>}{p.kind === '관급' && dl !== null && dl <= 60 && <Pill c="red">{dl < 0 ? '계약 만료' : `만료 D-${dl}`}</Pill>}</div>
             <b className="nm">{p.name}</b>{p.spec && <span className="muted">{p.spec}</span>}
-            <span><b className="num">{won(p.price)}</b><span className="muted">원 / {p.unit}</span></span>
+            <span>{p.price ? <><b className="num">{won(p.price)}</b><span className="muted">원 / {p.unit}</span></> : <span className="muted">단가 미입력</span>}</span>
             <span className="ft"><span>납품 {s?.n || 0}건</span><span className="num">{short(s?.amount || 0)}원</span></span>
           </div>
         </Link>); })}</div>}
@@ -244,7 +247,7 @@ export function ProductDetail() {
       <section className="card">
         <h2>기본 정보</h2>
         <div className="facts">
-          {fact('단가', <><b className="num">{won(p.price)}</b>원 / {p.unit}</>)}
+          {fact('단가', p.price ? <><b className="num">{won(p.price)}</b>원 / {p.unit}</> : '단가 미입력')}
           {fact('납품 누계', <><span className="num">{ds.length}</span>건 · <b className="num">{won(tot)}</b>원</>)}
           {fact('누적 수량', <><span className="num">{qy.toLocaleString('ko-KR')}</span> {p.unit}</>)}
           {fact('제조사', p.maker)}

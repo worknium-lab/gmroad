@@ -16,7 +16,7 @@ android {
     versionName "1.0.${runNo}"
     resValue 'string', 'launch_url', gmUrl
     resValue 'string', 'asset_statements', "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"${site}\\\"}}]"
-    manifestPlaceholders = [hostName: u.host, hostPort: (u.port > 0 ? u.port : 443).toString()]
+    manifestPlaceholders = [hostName: u.host, hostPort: (u.port > 0 ? u.port : 443).toString(), pathPrefix: (u.path ?: "/")]
   }
   signingConfigs {
     // 서명키는 저장소에 넣지 않음: GitHub 비밀값(ANDROID_KEYSTORE_B64 · ANDROID_KEYSTORE_PASSWORD)에서 빌드 때만 꺼냄

@@ -23,13 +23,13 @@ export function PushNudge({ teal }: { teal?: boolean }) {
         {st === 'ios-install' ? IOS_HELP : st === 'denied' ? '이 기기에서 알림이 차단되어 있습니다. 브라우저 설정 › 사이트 설정 › 알림에서 허용해 주세요.' : '본사 요청 · 회의 할 일 · 필독 공지가 오면 바로 알려 드립니다.'}
       </span>
       {st === 'off' && <button className={'btn ' + (teal ? 'teal' : 'pri')} onClick={async () => { try { await enablePush(); toast('이 기기에서 알림을 받습니다'); setSt('on'); } catch (e: any) { toast(e.message); setSt(await pushState()); } }}>알림 켜기</button>}
-      <Link className="btn sm" to="/me#push">자세히</Link>
+      <Link className="btn sm" to="/me?tab=etc#push">자세히</Link>
       <button className="btn sm" onClick={close} aria-label="오늘은 그만 보기">닫기</button>
     </div>
   );
 }
 
-/** 내 정보 › 알림 설정 */
+/** 인사정보 › 기타 정보 › 앱 알림 */
 export function PushCard() {
   const { profile } = useAuth();
   const toast = useToast();

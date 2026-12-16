@@ -76,7 +76,7 @@ export default function Story({ pid }: { pid: string }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
         <section className="card">
           <div className="card-h"><h2>회의 기록</h2>
-            {st && <span className="muted">받아쓰기 {st.stt ? '켜짐' : '꺼짐'} · 자동 요약 {st.ai ? '켜짐' : '꺼짐 (API 키 없음)'}</span>}</div>
+            {st && <span className="muted">받아쓰기 {st.stt ? '켜짐' : '꺼짐'} · 자동 요약 {st.ai ? '켜짐' : '꺼짐 (AI 설정 필요)'}</span>}</div>
           <div className="row">
             <button className="btn pri" style={{ background: 'var(--red-s)', borderColor: 'var(--red-s)' }} onClick={() => setStart('rec')}>● 지금 녹음</button>
             <button className="btn" onClick={() => setStart('file')}>녹음파일 올리기</button>

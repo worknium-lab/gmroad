@@ -1,12 +1,8 @@
-// 받아쓰기(우리 서버의 faster-whisper)와 요약 · 글자 인식(Claude API)
-//  - STT_URL           : 받아쓰기 서버 (docker compose의 stt, 기본 http://stt:9000)
-//  - ANTHROPIC_API_KEY : 고객사 Claude API 키 (없으면 요약 · 글자 인식은 건너뛰고 직접 씀)
-//  - CLAUDE_MODEL      : 기본 claude-sonnet-5-5
-const STT_URL = (process.env.STT_URL || 'http://stt:9000').replace(/\/$/, '');
-const KEY = process.env.ANTHROPIC_API_KEY || '';
-const MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+// 받아쓰기(우리 서버의 faster-whisper)와 요약 · 글자 인식(회사가 고른 AI, api/ai/client.mjs)
+//  - STT_URL : 받아쓰기 서버 (docker compose의 stt, 기본 http://stt:9000)
+import { ask, parseJson } from '../ai/client.mjs';
 
-export const aiEnabled = () => !!KEY;
+const STT_URL = (process.env.STT_URL || 'http://stt:9000').replace(/\/$/, '');
 
 export async function sttHealth() {
   try {
@@ -31,35 +27,10 @@ export async function transcribe(buf, prompt) {
   return j;
 }
 
-/** Claude 호출 → 글자 */
-export async function claude({ system, content, maxTokens = 8000 }) {
-  if (!KEY) throw new Error('Claude API 키가 없습니다 (.env 의 ANTHROPIC_API_KEY)');
-  const body = { model: MODEL, max_tokens: maxTokens, system, messages: [{ role: 'user', content }] };
-  for (let attempt = 0; ; attempt++) {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST', body: JSON.stringify(body),
-      headers: { 'content-type': 'application/json', 'x-api-key': KEY, 'anthropic-version': '2023-06-01' },
-      signal: AbortSignal.timeout(10 * 60 * 1000),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok) return (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
-    if ((r.status === 429 || r.status >= 500) && attempt < 3) { await new Promise((ok) => setTimeout(ok, 5000 * (attempt + 1))); continue; }
-    throw new Error('Claude API 오류: ' + (j.error?.message || r.status));
-  }
-}
-
-/** 응답에서 JSON 꺼내기 (```json 감싸도 됨) */
-export function parseJson(text) {
-  const t = String(text || '').trim();
-  const m = /```(?:json)?\s*([\s\S]*?)```/.exec(t);
-  const s = m ? m[1] : t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
-  return JSON.parse(s);
-}
-
 const mmss = (s) => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 /** 회의 요약 · 할 일 뽑기 */
-export async function summarize(m, { members = [], glossary = [] } = {}) {
+export async function summarize(ai, m, { members = [], glossary = [] } = {}) {
   const lines = (m.transcript || []).map((x) => `[${mmss(x.start)}]${x.speaker ? ' ' + x.speaker + ':' : ''} ${x.text}`).join('\n');
   const pages = (m.pages || []).filter((p) => p.text).map((p, i) => `--- ${p.kind === 'note' ? '노트' : '수기'} ${i + 1}쪽 ---\n${p.text}`).join('\n');
   const system = `당신은 한국 건설회사(교량 보수보강 · 특허공법) 현장의 회의록 정리 담당입니다.
@@ -88,16 +59,13 @@ ${pages || '(없음)'}
 
 [메모]
 ${m.note_text || '(없음)'}`;
-  return parseJson(await claude({ system, content: [{ type: 'text', text: content }], maxTokens: 8000 }));
+  return parseJson(await ask(ai, { system, text: content, maxTokens: 16000 }));
 }
 
 /** 수기 회의록 · 펜 노트 사진 → 글자 */
-export async function readPage(imageBuf, mediaType, glossary = []) {
+export async function readPage(ai, imageBuf, mediaType, glossary = []) {
   const system = `손으로 쓴 한국어 회의록 · 필기 사진을 글자로 옮깁니다. 보이는 그대로 줄 단위로 옮기고, 내용을 고치거나 덧붙이지 않습니다.
 읽기 어려운 글자는 [?]로 표시합니다. 서명 · 도장은 [서명]으로만 씁니다. 현장 용어: ${glossary.slice(0, 150).join(', ')}
 반드시 JSON 하나만 답합니다: { "text": "옮긴 글 (줄바꿈 포함)", "unsure": ["확실하지 않은 줄"] }`;
-  return parseJson(await claude({
-    system, maxTokens: 4000,
-    content: [{ type: 'image', source: { type: 'base64', media_type: mediaType, data: Buffer.from(imageBuf).toString('base64') } }, { type: 'text', text: '이 쪽의 글자를 옮겨 주세요.' }],
-  }));
+  return parseJson(await ask(ai, { system, maxTokens: 8000, files: [{ type: mediaType, data: Buffer.from(imageBuf).toString('base64') }], text: '이 쪽의 글자를 옮겨 주세요.' }));
 }

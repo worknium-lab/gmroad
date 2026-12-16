@@ -17,7 +17,7 @@ export type Delivery = {
 export type Stat = { n: number; qty: number; amount: number; last_on: string | null };
 
 export const UNITS = ['EA', '개', 'SET', '조', 'm', 'm²', 'm³', 'kg', 'ton', 'L', '식', '본', '매'];
-export const CATEGORIES = ['교량받침', '신축이음', '보수 · 보강재', '배수시설', '방호시설', '도장재', '기타'];
+export const CATEGORIES = ['교량받침', '신축이음', '보수 · 보강재', '배수시설', '교량 부속자재', '방호시설', '안전시설물', '도장재', '기타'];
 
 /** 1억 2천 → '1.2억', 3,450만 → '3,450만' */
 export function short(n: number) {

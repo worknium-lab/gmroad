@@ -8,7 +8,7 @@ import { useLoad, useToast, Loading, ErrorBox, Pill, Modal, FileDrop, Seg, cols 
 import { FOLDERS, SUBFOLDERS, spaceDownload, spaceUpload, kb, extOf } from '../../lib/space';
 
 const TY: Record<string, [string, string]> = { PDF: ['#FDECEA', '#A1271A'], MP4: ['#EDE5F7', '#5E3591'], MOV: ['#EDE5F7', '#5E3591'], PPTX: ['#FFF1E0', '#8A4B00'], PPT: ['#FFF1E0', '#8A4B00'], HWPX: ['#E3ECF7', '#1F4E8C'], HWP: ['#E3ECF7', '#1F4E8C'], XLSX: ['#E3F2EC', '#0F6E4A'], XLS: ['#E3F2EC', '#0F6E4A'], DOCX: ['#E3ECF7', '#1F4E8C'], JPG: ['#EEF1F6', '#33415A'], PNG: ['#EEF1F6', '#33415A'], ZIP: ['#EEF1F6', '#33415A'] };
-const Badge = ({ n }: { n: string }) => { const e = extOf(n); const c = TY[e] || ['#EEF1F6', '#33415A']; return <span style={{ flex: 'none', width: 48, textAlign: 'center', fontSize: 11, fontWeight: 700, padding: '8px 0', borderRadius: 8, background: c[0], color: c[1] }}>{e || '파일'}</span>; };
+export const Badge = ({ n }: { n: string }) => { const e = extOf(n); const c = TY[e] || ['#EEF1F6', '#33415A']; return <span style={{ flex: 'none', width: 48, textAlign: 'center', fontSize: 11, fontWeight: 700, padding: '8px 0', borderRadius: 8, background: c[0], color: c[1] }}>{e || '파일'}</span>; };
 
 export default function Library() {
   const toast = useToast();
@@ -41,7 +41,7 @@ export default function Library() {
               <button className={'btn' + (folder === fd && !sub ? ' pri' : '')} style={{ width: '100%', justifyContent: 'space-between', border: 0 }} onClick={() => { setFolder(fd); setSub(''); }}>{fd}<span className="muted" style={{ color: 'inherit' }}>{count(fd)}</span></button>
               {folder === fd && SUBFOLDERS[fd]?.map((s) => <button key={s} className={'btn sm' + (sub === s ? ' pri' : '')} style={{ width: '100%', border: 0, paddingLeft: 24, justifyContent: 'flex-start' }} onClick={() => setSub(sub === s ? '' : s)}>{s}</button>)}
             </div>))}
-          <Link to="/me" className="muted" style={{ padding: 8 }}>재직증명서 바로 발급 ›</Link>
+          <Link to="/me?tab=etc" className="muted" style={{ padding: 8 }}>재직증명서 바로 발급 ›</Link>
         </aside>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
           <div className="row between">
@@ -76,14 +76,14 @@ export default function Library() {
   );
 }
 
-function FileDetail({ f, versions, coName, onClose, onChange, onDownload }: { f: any; versions: any[]; coName: (id?: string) => string; onClose: () => void; onChange: () => void; onDownload: (f: any) => void }) {
+export function FileDetail({ f, versions, coName, onClose, onChange, onDownload }: { f: any; versions: any[]; coName: (id?: string) => string; onClose: () => void; onChange: () => void; onDownload: (f: any) => void }) {
   const toast = useToast();
   const { canEdit, isAdmin, profile } = useAuth();
   const links = useLoad(() => (canEdit ? q<any[]>(sb.from('share_links').select('*').eq('file_id', f.id).order('created_at', { ascending: false })) : Promise.resolve([])), [f.id]);
   const [days, setDays] = useState<'7' | '30' | 'once'>('7');
   const [note, setNote] = useState('');
   const mine = f.uploaded_by === profile?.id || isAdmin;
-  const url = (t: string) => `${location.origin}/api/share/${t}`;
+  const url = (t: string) => `${location.origin}${import.meta.env.BASE_URL}api/share/${t}`;
   const make = async () => {
     const token = Array.from(crypto.getRandomValues(new Uint8Array(18))).map((b) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b % 64]).join('');
     const exp = new Date(Date.now() + (days === '30' ? 30 : 7) * 864e5).toISOString();
@@ -127,7 +127,7 @@ function FileDetail({ f, versions, coName, onClose, onChange, onDownload }: { f:
   );
 }
 
-function Upload({ onClose, onDone, defFolder, defSub }: { onClose: () => void; onDone: () => void; defFolder: string; defSub: string }) {
+export function Upload({ onClose, onDone, defFolder, defSub }: { onClose: () => void; onDone: () => void; defFolder: string; defSub: string }) {
   const toast = useToast();
   const { companies, company } = useAuth();
   const [files, setFiles] = useState<File[]>([]);

@@ -235,7 +235,7 @@ err = null;
 try { await as(ids.staff, () => q(`insert into gm.products (company_id, name) values ($1,'남의 회사 제품')`, [co[1].id])); } catch (e) { err = e; }
 check('다른 회사 제품은 못 등록', !!err);
 check('현장 담당자는 제품을 못 봄', (await as(ids.field, () => q(`select * from gm.products`))).rowCount === 0);
-check('타사 직원도 조회는 함 (회사 선택으로 거름)', (await as(ids.other, () => q(`select * from gm.products`))).rowCount === 1);
+check('타사 직원도 조회는 함 (회사 선택으로 거름)', (await as(ids.other, () => q(`select * from gm.products where id=$1`, [prod]))).rowCount === 1);
 check('타사 직원은 고치지 못함', (await as(ids.other, () => q(`update gm.products set price=1 where id=$1 returning id`, [prod]))).rowCount === 0);
 const dv = await asCommit(ids.staff, async () => (await q(`insert into gm.deliveries (product_id, company_id, kind, project_id, qty, price, delivered_on) values ($1, $2, '사급', $3, 3.7, 1850001, '2026-10-15') returning *`, [prod, co[1].id, pid])).rows[0]);
 check('납품 금액 = TRUNC(수량×단가)', Number(dv.amount) === Math.trunc(3.7 * 1850001));
@@ -404,6 +404,267 @@ await q(`grant usage on schema storage to anon; grant insert on storage.objects 
 { let m = ''; try { await asRole('anon', '', `insert into storage.objects (bucket_id, name) values ('other-app', 'x')`); } catch (e) { m = e.message; } check('017: 다른 앱의 anon 파일 올리기는 gm 잠금 트리거에 안 걸림' + (m ? ' (' + m + ')' : ''), !m); }
 await q(`drop policy t017_anon on storage.objects; revoke insert on storage.objects from anon; revoke usage on schema storage from anon`);
 await q(`delete from gm.profiles where id = $1`, [ext.gone]);
+
+// 019: 고객사 관리자(company_admin)는 시스템 관리자가 될 수도, 시스템 관리자 · 타사 계정을 건드릴 수도 없음
+const ca = '00000000-0000-0000-0000-0000000000ca', nu = '00000000-0000-0000-0000-0000000000cb';
+await q(`insert into auth.users values ($1, 'cadmin@gm.local'), ($2, 'newbie@gm.local')`, [ca, nu]);
+await q(`insert into gm.profiles (id, username, name, role, company_id) values ($1,'cadmin','고객사 관리자','company_admin',$2)`, [ca, co[0].id]);
+const tryAs = async (u, s, p) => { try { return await asCommit(u, () => q(s, p)); } catch { await q('rollback').catch(() => {}); return null; } };
+const prof = async (id) => (await q(`select role, active, company_id, name, dept from gm.profiles where id=$1`, [id])).rows[0];
+await tryAs(ca, `update gm.profiles set role='system_admin' where id=$1`, [ca]);
+check('019: 회사 관리자가 스스로 시스템 관리자로 못 올림', (await prof(ca)).role === 'company_admin');
+await tryAs(ca, `update gm.profiles set active=false, role='viewer', name='x' where id=$1`, [ids.admin]);
+const sa = await prof(ids.admin);
+check('019: 회사 관리자가 시스템 관리자를 못 고침', sa && sa.active && sa.role === 'system_admin' && sa.name !== 'x');
+await tryAs(ca, `delete from gm.profiles where id=$1`, [ids.admin]);
+check('019: 회사 관리자가 시스템 관리자를 못 지움', !!(await prof(ids.admin)));
+await tryAs(ca, `update gm.profiles set role='system_admin' where id=$1`, [ids.staff]);
+check('019: 회사 관리자가 직원을 시스템 관리자로 못 올림', (await prof(ids.staff)).role === 'staff');
+await tryAs(ca, `insert into gm.profiles (id, username, name, role, company_id) values ($1,'newbie','n','system_admin',$2)`, [nu, co[0].id]);
+check('019: 회사 관리자가 시스템 관리자를 못 만듦', !(await prof(nu)));
+await tryAs(ca, `update gm.profiles set name='y' where id=$1`, [ids.other]);
+check('019: 회사 관리자가 타사 계정을 못 고침', (await prof(ids.other)).name !== 'y');
+await tryAs(ca, `update gm.profiles set dept='공사부', role='viewer' where id=$1`, [ids.staff]);
+const st = await prof(ids.staff);
+check('019: 회사 관리자는 자기 회사 직원을 고칠 수 있음', st.dept === '공사부' && st.role === 'viewer');
+await tryAs(ca, `update gm.profiles set dept='관리부' where id=$1`, [ca]);
+check('019: 회사 관리자는 자기 인사정보를 고칠 수 있음', (await prof(ca)).dept === '관리부');
+await tryAs(ids.admin, `update gm.profiles set role='staff' where id=$1`, [ids.staff]);
+check('019: 시스템 관리자는 역할을 바꿀 수 있음', (await prof(ids.staff)).role === 'staff');
+await q(`delete from gm.profiles where id = $1`, [ca]);
+
+// --- 020: 공사 구분 ---
+check('020: 이미 있던 프로젝트는 미분류(빈 값)', (await q(`select count(*)::int n from gm.projects where work_type is not null`)).rows[0].n === 0);
+for (const t of ['direct', 'subcontract', 'lump']) {
+  const r = await asCommit(ids.admin, () => q(`update gm.projects set work_type=$1 where id=(select id from gm.projects limit 1) returning work_type`, [t]));
+  check(`020: 공사 구분 ${t} 저장`, r.rows[0]?.work_type === t);
+}
+check('020: 정해진 구분만 들어감', await asCommit(ids.admin, () => q(`update gm.projects set work_type='etc'`)).then(() => false, () => true));
+
+// --- 021: 거래처 연락처 · 법인차량 ---
+const pIns = `insert into gm.partners (company_id, category, category_etc, org_name, site_addresses) values ($1, $2, $3, '시험거래처', '{현장1,현장2}') returning id, site_addresses`;
+const pt = await tryAs(ids.staff, pIns, [co[0].id, '발주처', null]);
+check('021: 본사 직원이 거래처 등록 (현장주소 여러 곳)', pt?.rows[0].site_addresses.length === 2);
+check('021: 기타는 직접 입력이 있어야 함', !(await tryAs(ids.staff, pIns, [co[0].id, '기타', ' '])) && !!(await tryAs(ids.staff, pIns, [co[0].id, '기타', '감리단'])));
+check('021: 현장 담당자는 등록 못 함', !(await tryAs(ids.field, pIns, [co[0].id, '발주처', null])));
+check('021: 남의 회사에 등록 못 함', !(await tryAs(ids.other, pIns, [co[0].id, '발주처', null])));
+const vIns = `insert into gm.vehicles (company_id, model, plate_no, insurance_start, insurance_end) values ($1, '시험차', $2, $3, $4) returning id`;
+const vh = (await tryAs(ids.staff, vIns, [co[0].id, '00가0000', '2026-01-01', '2026-12-31']))?.rows[0].id;
+check('021: 차량 등록', !!vh);
+check('021: 같은 차번호는 한 번만', !(await tryAs(ids.staff, vIns, [co[0].id, '00가0000', null, null])));
+check('021: 보험 기간이 거꾸로면 막음', !(await tryAs(ids.staff, vIns, [co[0].id, '00가0001', '2026-12-31', '2026-01-01'])));
+const sIns = `insert into gm.vehicle_services (vehicle_id, item, mileage) values ($1, '엔진오일', 1000) returning id`;
+check('021: 정비항목은 본사 직원만', !!(await tryAs(ids.staff, sIns, [vh])) && !(await tryAs(ids.field, sIns, [vh])) && !(await tryAs(ids.other, sIns, [vh])));
+for (const [t, n] of [['partners', 2], ['vehicles', 1], ['vehicle_services', 1]]) {
+  const see = async (u) => (await as(u, () => q(`select * from gm.${t}`))).rowCount;
+  check(`021: ${t} 같은 회사 현장 담당자는 보임, 타사는 안 보임`, await see(ids.field) === n && await see(ids.other) === 0);
+}
+await tryAs(ids.field, `delete from gm.partners`); await tryAs(ids.other, `delete from gm.vehicles`);
+check('021: 권한 없는 사람은 못 지움', (await q(`select (select count(*) from gm.partners) + (select count(*) from gm.vehicles) n`)).rows[0].n === '3');
+await tryAs(ids.staff, `delete from gm.vehicles where id=$1`, [vh]);
+check('021: 차량을 지우면 정비항목도 지워짐', (await q(`select count(*)::int n from gm.vehicle_services`)).rows[0].n === 0);
+check('021: 새 표에 라이선스 잠금이 붙음', (await q(`select count(*)::int n from pg_trigger where tgname='license_guard' and tgrelid in ('gm.partners'::regclass,'gm.vehicles'::regclass,'gm.vehicle_services'::regclass)`)).rows[0].n === 3);
+
+// --- 022: 전자결재 ---
+{
+  const U = Object.fromEntries(['dr', 'isa', 'ceo', 'sub', 'out', 'adm'].map((k, i) => [k, `00000000-0000-0000-0000-00000000a00${i}`]));
+  for (const [k, id] of Object.entries(U)) {
+    await q(`insert into auth.users values ($1,$2)`, [id, k + '@gm.local']);
+    await q(`insert into gm.profiles (id, username, name, role, company_id) values ($1,$2,$2,$3,$4)`, [id, k, k === 'adm' ? 'company_admin' : k === 'dr' ? 'field' : 'staff', co[0].id]);
+  }
+  let err = '';
+  const run = async (u, s, p) => { err = ''; try { return await asCommit(u, () => q(s, p)); } catch (e) { err = e.message; return null; } };
+  const save = async (o = {}, u = U.dr) => (await run(u, `select gm.approval_save($1,$2,$3,$4,$5,null,$6,$7,$8,$9,$10) id`, [o.id ?? null, o.type ?? '품의서', o.title ?? '시험', JSON.stringify(o.body ?? {}), o.amount ?? null, o.cc ?? [], JSON.stringify(o.files ?? []),
+    JSON.stringify(o.steps ?? [{ user_id: U.isa, label: '이사' }, { user_id: U.ceo, label: '대표이사' }]), o.submit ?? true, o.prev ?? null]))?.rows[0].id;
+  const act = async (u, id, a, c = null) => !!(await run(u, `select gm.approval_act($1,$2,$3)`, [id, a, c]));
+  const doc = async (id) => (await q(`select * from gm.approvals where id=$1`, [id])).rows[0];
+  const steps = async (id) => (await q(`select * from gm.approval_steps where approval_id=$1 order by seq`, [id])).rows;
+  const sees = async (u, id) => (await as(u, () => q(`select 1 from gm.approvals where id=$1`, [id]))).rowCount === 1;
+  const inbox = async (u) => (await as(u, () => q(`select * from gm.approval_inbox() id`))).rows.map((r) => r.id);
+  const notes = async (u) => (await q(`select count(*)::int n from gm.notifications where user_id=$1 and title like '[전자결재]%'`, [u])).rows[0].n;
+
+  // 도장
+  const st = (k) => `stamp/${U[k]}/a.png`;
+  check('022: 도장은 본인이 등록', !!(await run(U.isa, `update gm.profiles set stamp_path=$2 where id=$1`, [U.isa, st('isa')])));
+  await run(U.adm, `update gm.profiles set stamp_path=$2 where id=$1`, [U.ceo, st('ceo')]);
+  check('022: 관리자도 남의 도장을 못 바꿈', /본인만/.test(err));
+  await run(U.ceo, `update gm.profiles set stamp_path=$2 where id=$1`, [U.ceo, st('isa')]);
+  check('022: 남의 도장 파일을 내 도장으로 못 씀', /본인만/.test(err));
+
+  // 보통 흐름
+  const a = await save({ cc: [U.sub] });
+  check('022: 올리면 번호가 매겨지고 첫 결재자 차례', /^품의-\d{4}-001$/.test((await doc(a)).doc_no) && (await inbox(U.isa)).includes(a) && !(await inbox(U.ceo)).includes(a));
+  check('022: 결재자 · 참조자에게 알림', await notes(U.isa) === 1 && await notes(U.sub) === 1);
+  check('022: 관계자만 봄 (관리자 · 시스템 관리자도 관계없으면 안 보임)', await sees(U.dr, a) && await sees(U.isa, a) && await sees(U.ceo, a) && await sees(U.sub, a) && !(await sees(U.out, a)) && !(await sees(U.adm, a)) && !(await sees(ids.admin, a)) && !(await sees(ids.other, a)));
+  check('022: 차례가 아니면 승인 못 함', !(await act(U.ceo, a, 'approve')) && !(await act(U.out, a, 'approve')) && !(await act(U.dr, a, 'approve')));
+  check('022: 표를 직접 고쳐 승인 못 함', !(await run(U.isa, `update gm.approvals set status='approved' where id=$1`, [a])) && !(await run(U.isa, `update gm.approval_steps set status='approved' where approval_id=$1`, [a])) && !(await run(U.dr, `insert into gm.approval_steps (approval_id,seq,label,user_name) values ($1,9,'x','x')`, [a])));
+  check('022: 알림 함수를 직접 못 부름', !(await run(U.dr, `select gm.approval_notify($1,$2,'x')`, [a, [U.ceo]])));
+  check('022: 전결 권한 없으면 전결 못 함', !(await act(U.isa, a, 'final')) && /전결 권한/.test(err));
+  check('022: 순서대로 승인 → 완료', await act(U.isa, a, 'approve', '확인') && (await doc(a)).status === 'pending' && (await inbox(U.ceo)).includes(a) && await act(U.ceo, a, 'approve') && (await doc(a)).status === 'approved');
+  check('022: 결재 당시 도장이 남음', (await steps(a))[0].stamp_path === st('isa') && (await steps(a))[1].stamp_path === null);
+  check('022: 완료된 문서는 고치기 · 회수 · 지우기 · 재승인 안 됨', !(await save({ id: a })) && !(await run(U.dr, `select gm.approval_withdraw($1)`, [a])) && !(await run(U.dr, `select gm.approval_delete($1)`, [a])) && !(await act(U.ceo, a, 'approve')));
+
+  // 반려 · 다시 올리기 · 회수
+  const b = await save();
+  check('022: 번호가 이어짐', (await doc(b)).doc_no.endsWith('-002'));
+  check('022: 반려는 사유 필수', !(await act(U.isa, b, 'reject')) && await act(U.isa, b, 'reject', '금액 확인') && (await doc(b)).status === 'rejected');
+  const b2 = await save({ prev: b });
+  check('022: 반려 문서는 새 문서로 다시 올림', !!b2 && (await doc(b2)).prev_id === b && !(await save({ prev: a })));
+  check('022: 첫 결재 전에는 회수, 회수하면 남에게 안 보임', !!(await run(U.dr, `select gm.approval_withdraw($1)`, [b2])) && !(await sees(U.isa, b2)) && (await inbox(U.isa)).length === 0);
+  await save({ id: b2, type: '휴가신청서' }); check('022: 회수 뒤 고쳐 올려도 번호 · 종류는 그대로', (await doc(b2)).doc_no.endsWith('-003') && (await doc(b2)).doc_type === '품의서');
+  await act(U.isa, b2, 'approve'); check('022: 결재가 시작되면 회수 못 함', !(await run(U.dr, `select gm.approval_withdraw($1)`, [b2])));
+
+  // 올릴 때 확인
+  check('022: 결재자 없음 · 본인 · 중복 · 타사 · 5명은 안 됨', !(await save({ steps: [] })) && !(await save({ steps: [{ user_id: U.dr }] })) && !(await save({ steps: [{ user_id: U.isa }, { user_id: U.isa }] })) && !(await save({ steps: [{ user_id: ids.other }] }))
+    && !(await save({ steps: [U.isa, U.ceo, U.sub, U.out, U.adm].map((x) => ({ user_id: x })) })));
+  check('022: 남의 파일 경로는 첨부 못 함', !(await save({ files: [{ path: st('isa'), name: 'x' }] })) && !(await save({ files: [{ path: `approval/${U.isa}/x.pdf`, name: 'x' }] })));
+  check('022: 지출 0원 · 거꾸로 된 휴가 기간은 안 됨', !(await save({ type: '지출결의서' })) && !(await save({ type: '휴가신청서', body: { from: '2026-12-20', to: '2026-12-18' } })) && !(await save({ type: '휴가신청서' })));
+  const e = await save({ type: '지출결의서', amount: 1, body: { items: [{ name: 'a', amount: 1000 }, { name: 'b', amount: 2500 }] } });
+  check('022: 지출 금액은 DB가 다시 더함', Number((await doc(e)).amount) === 3500);
+  const dft = await save({ submit: false, steps: [] });
+  check('022: 작성 중 문서는 본인만 보고 지울 수 있음', !!dft && !(await sees(U.isa, dft)) && !(await run(U.isa, `select gm.approval_delete($1)`, [dft])) && !!(await run(U.dr, `select gm.approval_delete($1)`, [dft])));
+
+  // 전결
+  check('022: 전결 권한은 관리자만 줌', !(await run(U.isa, `insert into gm.approval_finalizers values ($1,'지출결의서')`, [U.isa])) && !!(await run(U.adm, `insert into gm.approval_finalizers values ($1,'지출결의서')`, [U.isa])) && !(await run(U.adm, `insert into gm.approval_finalizers values ($1,'지출결의서')`, [ids.other])));
+  const p1 = await save(); check('022: 전결 권한은 문서 종류별', !(await act(U.isa, p1, 'final')));
+  check('022: 전결하면 뒤 단계 생략하고 완료', await act(U.isa, e, 'final') && (await doc(e)).status === 'approved' && (await steps(e)).map((x) => x.status + x.kind).join() === 'approvedfinal,skippednormal');
+
+  // 대결
+  const day = (n) => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  const subIns = `insert into gm.approval_substitutes (user_id, substitute_id, starts_on, ends_on) values ($1,$2,$3,$4)`;
+  check('022: 대리인은 본인 · 관리자만 정함', !(await run(U.sub, subIns, [U.isa, U.sub, day(0), day(1)])) && !(await run(U.isa, subIns, [U.isa, ids.other, day(0), day(1)])));
+  await run(U.isa, subIns, [U.isa, U.out, day(1), day(5)]); check('022: 기간 전에는 대결 못 함', !(await act(U.out, p1, 'approve')) && !(await sees(U.out, p1)));
+  await run(U.isa, subIns, [U.isa, U.sub, day(0), day(1)]); await run(U.isa, subIns, [U.isa, U.dr, day(0), day(1)]);
+  check('022: 대리인에게 문서가 보이고, 기안자는 자기 문서 대결 못 함', (await inbox(U.sub)).includes(p1) && !(await inbox(U.dr)).includes(p1) && !(await act(U.dr, p1, 'approve')));
+  await run(U.adm, `insert into gm.approval_finalizers values ($1,'품의서')`, [U.sub]);
+  check('022: 대결로 전결은 못 함', !(await act(U.sub, p1, 'final')));
+  check('022: 대결 승인 기록', await act(U.sub, p1, 'approve') && (await steps(p1))[0].kind === 'proxy' && (await steps(p1))[0].acted_by === U.sub && (await steps(p1))[0].user_id === U.isa && await sees(U.sub, p1));
+
+  // 파일
+  const put = (u, n) => run(u, `insert into storage.objects (bucket_id, name) values ('project-files', $1)`, [n]);
+  const fp = `approval/${U.dr}/f.pdf`;
+  check('022: 파일은 자기 폴더에만 올림', !!(await put(U.dr, fp)) && !!(await put(U.isa, st('isa'))) && !(await put(U.dr, `stamp/${U.isa}/b.png`)));
+  const file = async (u, n) => (await as(u, () => q(`select 1 from storage.objects where name=$1`, [n]))).rowCount === 1;
+  const g = await save({ files: [{ path: fp, name: 'f.pdf' }], steps: [{ user_id: U.ceo, label: '대표이사' }] });
+  check('022: 첨부는 문서를 볼 수 있는 사람만', !!g && await file(U.dr, fp) && await file(U.ceo, fp) && !(await file(U.out, fp)) && !(await file(U.adm, fp)));
+  check('022: 도장은 찍힌 문서를 볼 수 있는 사람만', await file(U.dr, st('isa')) && !(await file(U.out, st('isa'))) && !(await file(U.adm, st('isa'))));
+
+  // 결재선
+  const line = `insert into gm.approval_lines (name, steps, is_default) values ($1, '[]', true)`;
+  check('022: 결재선은 본인 것만, 기본은 하나', !!(await run(U.dr, line, ['기본'])) && !(await run(U.dr, line, ['둘'])) && (await as(U.isa, () => q(`select * from gm.approval_lines`))).rowCount === 0);
+  check('022: 읽기 전용이면 결재도 막힘 (잠금 트리거)', (await q(`select count(*)::int n from pg_trigger where tgname='license_guard' and tgrelid::regclass::text like 'gm.approval%'`)).rows[0].n === 5);
+}
+
+{ // --- 029: 기안서 ---
+  const [a, b] = (await q(`select x.id a, y.id b from gm.profiles x join gm.profiles y on y.company_id=x.company_id and y.id<>x.id where x.active and y.active limit 1`)).rows.flatMap((r) => [r.a, r.b]);
+  const save = (t, submit) => asCommit(a, () => q(`select gm.approval_save(null,$1,'시험','{"content":"x"}',5000,null,'{}','[]',$2,$3) id`, [t, JSON.stringify([{ user_id: b, label: '이사' }]), submit]));
+  const id = (await save('기안서', true)).rows[0].id; const d = (await q(`select doc_no, amount, status from gm.approvals where id=$1`, [id])).rows[0];
+  check('029: 기안서를 올리면 기안-연도-번호, 금액 없음', /^기안-\d{4}-001$/.test(d.doc_no) && d.amount === null && d.status === 'pending');
+  check('029: 없는 양식은 막음', await save('아무거나', false).then(() => false, () => true));
+  await asCommit(b, () => q(`select gm.approval_act($1,'approve')`, [id])); check('029: 기안서 승인', (await q(`select status from gm.approvals where id=$1`, [id])).rows[0].status === 'approved');
+}
+
+{ // --- 023: 입사일은 본인이 한 번만 ---
+  const { id, rank } = (await q(`select id, rank from gm.profiles where role = 'field' and active and hire_date is null limit 1`)).rows[0];
+  const hire = async () => (await q(`select hire_date::text h from gm.profiles where id=$1`, [id])).rows[0].h;
+  const set = (v) => asCommit(id, () => q(`update gm.profiles set hire_date=$2, rank='사장' where id=$1`, [id, v]));
+  await set('2024-03-02'); check('023: 비어 있으면 본인이 입사일을 넣음 (직급은 그대로)', (await hire()) === '2024-03-02' && (await q(`select rank from gm.profiles where id=$1`, [id])).rows[0].rank === rank);
+  await set('2010-01-01'); await set(null); check('023: 넣은 뒤에는 본인이 못 바꿈', (await hire()) === '2024-03-02');
+}
+
+{ // --- 024: 이전 사용 연차는 관리자만, 연차 기준은 자기 회사 관리자까지 ---
+  const one = async (w) => (await q(`select id, company_id from gm.profiles where active and ${w} limit 1`)).rows[0];
+  const f = await one(`role='field'`), a = await one(`role='company_admin' and company_id='${f.company_id}'`);
+  const other = (await q(`select id from gm.companies where id<>$1 limit 1`, [f.company_id])).rows[0]?.id || '00000000-0000-0000-0000-00000000dead';
+  const set = (u, d) => asCommit(u, () => q(`update gm.profiles set leave_used_days=$2, leave_used_on='2026-12-01' where id=$1`, [f.id, d]));
+  const days = async () => (await q(`select leave_used_days::float d from gm.profiles where id=$1`, [f.id])).rows[0].d;
+  await set(f.id, 1); check('024: 이전 사용 연차는 본인이 못 넣음', (await days()) === null);
+  await set(a.id, 4.5); await set(f.id, 0); check('024: 관리자가 넣고 본인은 못 바꿈', (await days()) === 4.5);
+  const basis = async (u, c, b) => { try { await asCommit(u, () => q(`select gm.set_leave_basis($1,$2)`, [c, b])); return true; } catch { return false; } };
+  check('024: 연차 기준은 자기 회사 관리자만', (await basis(a.id, f.company_id, 'fiscal')) && !(await basis(f.id, f.company_id, 'hire')) && !(await basis(a.id, other, 'fiscal')) && !(await basis(a.id, f.company_id, 'x'))
+    && (await q(`select leave_basis b from gm.companies where id=$1`, [f.company_id])).rows[0].b === 'fiscal');
+}
+
+{ // --- 025: 클라우드 ---
+  const co = (await q(`select id from gm.companies order by sort limit 1`)).rows[0].id, co2 = (await q(`insert into gm.companies (code, name) values ('zz-cloud', '다른 회사') returning id`)).rows[0].id;
+  const U = {}; let k = 0;
+  for (const [n, role, c, dept, pos] of [['fin', 'staff', co, '관리 팀', '과장'], ['ceo', 'staff', co, null, '대표이사'], ['eng', 'staff', co, '공사관리팀', '이사'], ['adm', 'company_admin', co, null, null], ['sys', 'system_admin', co, null, null], ['fin2', 'staff', co2, '관리팀', null], ['fld', 'field', co, null, null]]) {
+    const id = `00000000-0000-0000-0000-0000000c000${k++}`; U[n] = id; await q(`insert into auth.users values ($1,$2)`, [id, `c-${n}@gm.local`]);
+    await q(`insert into gm.profiles (id,username,name,role,company_id,dept,position) values ($1,$2,$2,$3,$4,$5,$6)`, [id, 'c-' + n, role, c, dept, pos]);
+  }
+  const run = async (u, s, p) => { try { return (await asCommit(u, () => q(s, p))).rowCount; } catch { return -1; } };
+  const n = async (u, s, p) => (await as(u, () => q(s, p))).rowCount;
+  const put = (u, name) => run(u, `insert into storage.objects (bucket_id, name) values ('project-files', $1)`, [name]);
+  const file = (u, name) => n(u, `select 1 from storage.objects where name=$1`, [name]);
+  const rm = async (u, p) => [await run(u, `delete from storage.objects where name=$1`, [p]), await run(u, `delete from gm.cloud_files where path=$1`, [p])].join();
+  const add = (u, c, path) => run(u, `insert into gm.cloud_files (area, company_id, folder, path, file_name) values ('finance',$1,'매입',$2,'a.pdf')`, [c, path]);
+  const fp = `finance/${U.fin}/a.pdf`;
+  check('025: 관리팀은 올림', (await put(U.fin, fp)) === 1 && (await add(U.fin, co, fp)) === 1);
+  const see = async (u) => [await n(u, `select 1 from gm.cloud_files where area='finance'`), await file(u, fp)].join();
+  check('025: 관리팀 · 대표이사는 표와 파일이 보임', (await see(U.fin)) === '1,1' && (await see(U.ceo)) === '1,1');
+  for (const [x, l] of [['eng', '공사관리팀 이사'], ['adm', '회사 관리자'], ['sys', '시스템 관리자'], ['fin2', '타사 관리팀'], ['fld', '현장']]) check(`025: ${l}는 표도 파일도 안 보임`, (await see(U[x])) === '0,0');
+  check('025: 해당 없는 사람은 못 올리고 못 지움', (await put(U.sys, `finance/${U.sys}/b.pdf`)) === -1 && (await add(U.eng, co, `finance/${U.eng}/b.pdf`)) === -1 && (await rm(U.sys, fp)) === '0,0' && (await rm(U.adm, fp)) === '0,0');
+  check('025: 남의 파일 경로 · 남의 회사로 못 넣음', (await add(U.fin2, co2, `finance/${U.fin}/z.pdf`)) === -1 && (await add(U.fin2, co, `finance/${U.fin2}/x.pdf`)) === -1);
+  await run(U.eng, `update gm.profiles set dept='관리팀', position='대표이사' where id=$1`, [U.eng]);
+  check('025: 스스로 관리팀이 될 수 없음', (await see(U.eng)) === '0,0');
+  const pj = (await q(`insert into gm.projects (company_id, name) values ($1, '클라우드 시험') returning id`, [co])).rows[0].id; await q(`insert into gm.project_members (project_id, user_id) values ($1,$2)`, [pj, U.fld]);
+  const pp = `${pj}/cloud/a.pdf`, addP = (u, path) => run(u, `insert into gm.cloud_files (area, project_id, folder, path, file_name) values ('project',$1,'기타 자료',$2,'a.pdf')`, [pj, path]);
+  check('025: 프로젝트 기타 자료는 참여자가 올림', (await put(U.fld, pp)) === 1 && (await addP(U.fld, pp)) === 1);
+  check('025: 지우기는 본사만', (await rm(U.fld, pp)) === '0,0' && (await rm(U.adm, pp)) === '1,1');
+  check('025: 참여하지 않으면 못 올림 · 다른 경로 막음', (await addP(U.eng, `${pj}/cloud/b.pdf`)) === -1 && (await addP(U.fld, `finance/${U.fin}/z.pdf`)) === -1);
+  const ap = `approval/${U.eng}/s.pdf`; await put(U.eng, ap); check('025: 시스템 관리자도 남의 결재 첨부 파일은 안 보임', (await file(U.sys, ap)) === 0 && (await file(U.eng, ap)) === 1);
+  check('025: 대표이사가 지움', (await rm(U.ceo, fp)) === '1,1');
+  await add(U.fin, co, `finance/${U.fin}/keep.pdf`);   // 계정 초기화 때 작성자 칸이 비워지는지
+}
+
+{ // --- 026 차량 서류 · 027 AI 설정 · 028 업무일지 ---
+  const id = async (n) => (await q(`select id, company_id from gm.profiles where username=$1`, ['c-' + n])).rows[0];
+  const U = {}; for (const n of ['fin', 'ceo', 'eng', 'adm', 'sys', 'fin2', 'fld']) U[n] = await id(n);
+  const run = async (u, s, p) => { try { return (await asCommit(u.id, () => q(s, p))).rowCount; } catch { return -1; } };
+  const n = async (u, s, p) => { try { return (await as(u.id, () => q(s, p))).rowCount; } catch { return -1; } };
+  const v = (await q(`insert into gm.vehicles (company_id, model, plate_no) values ($1,'시험차','99하9999') returning id`, [U.eng.company_id])).rows[0].id;
+  const path = `vehicle/${U.eng.company_id}/a.pdf`, put = (u, x) => run(u, `insert into storage.objects (bucket_id, name) values ('project-files',$1)`, [x]);
+  const add = (u, x) => run(u, `insert into gm.vehicle_files (vehicle_id, kind, path, file_name) values ($1,'registration',$2,'a.pdf')`, [v, x]);
+  const see = async (u) => [await n(u, `select 1 from gm.vehicle_files`), await n(u, `select 1 from storage.objects where name=$1`, [path])].join();
+  check('026: 본사 직원이 차량 서류를 올리고 봄', (await put(U.eng, path)) === 1 && (await add(U.eng, path)) === 1 && (await see(U.eng)) === '1,1');
+  check('026: 현장 · 타사는 차량 서류를 못 봄 · 못 올림', (await see(U.fld)) === '0,0' && (await see(U.fin2)) === '0,0' && (await put(U.fld, path + 'x')) === -1 && (await put(U.fin2, path + 'y')) === -1 && (await add(U.fin2, path + 'z')) === -1);
+  check('026: 다른 폴더 경로로 못 넣음', (await add(U.eng, `finance/${U.fin.id}/keep.pdf`)) === -1);
+  check('026: 서류를 지워도 정비 기록은 남음', await (async () => { const f = (await q(`select id from gm.vehicle_files where vehicle_id=$1`, [v])).rows[0].id; await run(U.eng, `insert into gm.vehicle_services (vehicle_id, item, shop, amount, file_id) values ($1,'오일','정비소',50000,$2)`, [v, f]); await run(U.eng, `delete from gm.vehicle_files where id=$1`, [f]); return (await q(`select file_id, amount::int a from gm.vehicle_services where vehicle_id=$1`, [v])).rows.every((x) => x.file_id === null && x.a === 50000); })());
+
+  await q(`insert into gm.ai_settings (company_id, provider, model, key_enc, key_last4, updated_by) values ($1,'claude','m','x','abcd',$2)`, [U.adm.company_id, U.adm.id]);
+  check('027: AI 설정 표는 관리자도 직접 못 읽고 못 씀', (await n(U.adm, `select 1 from gm.ai_settings`)) === -1 && (await n(U.sys, `select 1 from gm.ai_settings`)) === -1 && (await run(U.sys, `update gm.ai_settings set model='y'`)) === -1);
+
+  const wl = (u, d, sub, who = u) => run(u, `insert into gm.work_logs (author_id, company_id, log_date, body, submitted_at) values ($1,$2,$3,'{"work":"a"}',$4)`, [who.id, who.company_id, d, sub]);
+  const c2 = async (u) => n(u, `select 1 from gm.work_logs`);
+  check('028: 본인 것만 씀 · 하루 한 장', (await wl(U.eng, '2026-12-14', null)) === 1 && (await wl(U.eng, '2026-12-14', null)) === -1 && (await wl(U.eng, '2026-12-13', null, U.fld)) === -1 && (await run(U.eng, `insert into gm.work_logs (company_id, log_date) values ($1,'2026-12-01')`, [U.fin2.company_id])) === -1);
+  check('028: 작성 중은 본인만', (await c2(U.eng)) === 1 && (await c2(U.ceo)) === 0 && (await c2(U.adm)) === 0);
+  await run(U.eng, `update gm.work_logs set submitted_at=now()`);
+  check('028: 제출하면 회사 관리자 · 대표이사가 봄', (await c2(U.ceo)) === 1 && (await c2(U.adm)) === 1 && (await c2(U.fin)) === 0 && (await c2(U.fld)) === 0 && (await c2(U.fin2)) === 0);
+  check('028: 관리자도 남의 일지를 못 고치고 못 지움', (await run(U.adm, `update gm.work_logs set body='{}'`)) === 0 && (await run(U.ceo, `delete from gm.work_logs`)) === 0);
+}
+
+{ // --- 030: 공지 피드 댓글 ---
+  const co = (await q(`select id from gm.companies order by sort limit 1`)).rows[0].id, U = {};
+  for (const [k, role] of [['ed', 'staff'], ['fd', 'field'], ['out', 'staff'], ['vw', 'viewer'], ['off', 'field']]) {
+    U[k] = crypto.randomUUID(); await q(`insert into auth.users values ($1,$2)`, [U[k], k + '-030@gm.local']);
+    await q(`insert into gm.profiles (id, username, name, role, company_id, active) values ($1,$2,$2,$3,$4,$5)`, [U[k], k + '030', role, co, k !== 'off']);
+  }
+  const pj = (await q(`insert into gm.projects (company_id, name) values ($1,'피드 시험') returning id`, [co])).rows[0].id;
+  for (const k of ['ed', 'fd', 'vw', 'off']) await q(`insert into gm.project_members (project_id, user_id) values ($1,$2)`, [pj, U[k]]);
+  const run = async (u, s, v = []) => { try { return (await asCommit(u, () => q(s, v))).rowCount; } catch { return -1; } };
+  const inbox = async (u, t) => (await q(`select link from gm.notifications where user_id=$1 and title=$2`, [u, '[피드 시험] ' + t])).rows.map((x) => x.link);
+  await run(U.ed, `insert into gm.project_alerts (project_id, kind, text, pinned, created_by) values ($1,'notice','내일 휴무',true,$2)`, [pj, U.fd]);
+  const al = (await q(`select id, created_by from gm.project_alerts where project_id=$1`, [pj])).rows[0];
+  check('030: 남의 이름으로 공지를 못 올림', al.created_by === U.ed);
+  check('030: 공지 알림은 참여자에게, 본인 · 중지 계정 제외', (await inbox(U.fd, '공지'))[0] === `/field/requests?p=${pj}&alert=${al.id}` && (await inbox(U.vw, '공지'))[0] === `/projects/${pj}?alert=${al.id}` && !(await inbox(U.ed, '공지')).length && !(await inbox(U.off, '공지')).length);
+  const add = (u, b, who = u) => run(u, `insert into gm.alert_comments (alert_id, author_id, body) values ($1,$2,$3)`, [al.id, who, b]);
+  check('030: 현장 담당자도 댓글', (await add(U.fd, '확인했습니다')) === 1 && (await inbox(U.ed, '댓글')).length === 1 && !(await inbox(U.fd, '댓글')).length);
+  check('030: 참여하지 않으면 못 보고 못 씀 · 남의 이름 · 빈 댓글 막음', (await add(U.out, 'x')) === -1 && (await run(U.out, `select 1 from gm.alert_comments`)) === 0 && (await add(U.vw, 'x', U.fd)) === -1 && (await add(U.fd, '  ')) === -1);
+  await add(U.ed, '고맙습니다'); check('030: 먼저 댓글 단 사람에게도 알림', (await inbox(U.fd, '댓글')).length === 1);
+  const del = (u, who) => run(u, `delete from gm.alert_comments where author_id=$1`, [who]);
+  check('030: 지우기는 본인 · 편집 권한만, 고치기는 없음', (await del(U.fd, U.ed)) === 0 && (await del(U.out, U.fd)) === 0 && (await run(U.fd, `update gm.alert_comments set body='z'`)) === -1 && (await del(U.fd, U.fd)) === 1 && (await del(U.ed, U.ed)) === 1);
+  await add(U.fd, '남김');
+}
 
 // --- 계정 초기화 (scripts/reset-accounts.sql) ---
 await q(`insert into auth.users values ('00000000-0000-0000-0000-0000000000aa', 'someone@hobis.app')`);

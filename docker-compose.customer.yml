@@ -13,7 +13,7 @@ services:
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
       SUPABASE_INTERNAL_URL: ${SUPABASE_INTERNAL_URL:-http://host.docker.internal:8000}
       GM_PUBLIC_SUPABASE_URL: ${GM_PUBLIC_SUPABASE_URL:-}
-      NGINX_ENVSUBST_FILTER: "SUPABASE_INTERNAL_URL"
+      NGINX_ENVSUBST_FILTER: "SUPABASE_INTERNAL_URL|BASE_PATH"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on: [api]

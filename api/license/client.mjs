@@ -133,5 +133,5 @@ export const licenseRoutes = {
       ...(ADMINS.includes(me.role) ? { last_error: s.last_error, tamper_note: s.tamper_note } : {}) };
   },
   'POST /api/license/check-now': async (me) => { if (!ADMINS.includes(me.role)) throw [403, '관리자만']; mode.at = 0; return checkNow(); },
-  'POST /api/license/upload': async (me, b) => { if (!ADMINS.includes(me.role)) throw [403, '관리자만']; mode.at = 0; return uploadToken(b.token); },
+  'POST /api/license/upload': async (me, b) => { if (me.role !== 'system_admin') throw [403, '라이선스 할당은 시스템 관리자만 할 수 있습니다']; mode.at = 0; return uploadToken(b.token); },
 };

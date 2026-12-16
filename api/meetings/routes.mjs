@@ -1,7 +1,8 @@
 // ⑩ 회의록 API — 처리(받아쓰기 · 요약) 시작, 확정 · 잠금 해제, 할 일 → 현장 자료요청
 import { admin } from '../lib.mjs';
 import { enqueue, queueInfo } from './process.mjs';
-import { aiEnabled, sttHealth } from './ai.mjs';
+import { aiFor } from '../ai/client.mjs';
+import { sttHealth } from './ai.mjs';
 import { scryptSync, timingSafeEqual } from 'node:crypto';
 
 async function project(id) {
@@ -42,21 +43,21 @@ function checkPw(pw, h) {
 }
 
 export const meetingRoutes = {
-  'GET /api/meetings/status': async () => {
+  'GET /api/meetings/status': async (me) => {
     const stt = await sttHealth();
-    return { ai: aiEnabled(), stt: !!stt, stt_model: stt?.model || null, queue: queueInfo() };
+    return { ai: !!(await aiFor(me.company_id)), stt: !!stt, stt_model: stt?.model || null, queue: queueInfo() };
   },
 
   // 받아쓰기 · 글자 인식 · 요약 시작 (다시 하기 포함)
   'POST /api/meetings/process': async (me, b) => {
     const m = await meeting(b.meeting_id);
-    await canWrite(me, m.project_id);
+    const p = await canWrite(me, m.project_id);
     if (m.locked) throw [400, '확정된 회의록입니다. 잠금을 푼 뒤 다시 정리하세요'];
     if (!m.audio_path && !(m.pages || []).length && !(m.note_text || '').trim()) throw [400, '녹음 · 수기 · 메모 중 하나는 있어야 정리할 수 있습니다'];
     if (m.audio_path && !m.consent) throw [400, '참석자에게 녹음 사실을 알렸는지 먼저 체크해 주세요'];
     await admin.from('meetings').update({ status: 'processing', progress: '차례를 기다리는 중', error: null }).eq('id', m.id);
     const r = enqueue({ meeting_id: m.id, retranscribe: !!b.retranscribe, ocr: !!b.ocr, skipSummary: !!b.skip_summary });
-    return { ok: true, ...r, ai: aiEnabled() };
+    return { ok: true, ...r, ai: !!(await aiFor(p.company_id)) };
   },
 
   // 확정: 잠그고, 결정사항 · 기한 있는 할 일 · 미결을 프로젝트 알림칸에 올리고, 참여자에게 알림
@@ -67,7 +68,9 @@ export const meetingRoutes = {
     if (m.status === 'processing') throw [400, '아직 정리하는 중입니다'];
     const now = new Date().toISOString();
     await admin.from('meetings').update({ locked: true, status: 'reviewed', confirmed_by: me.id, confirmed_at: now, updated_at: now }).eq('id', m.id);
-    await admin.from('project_alerts').delete().eq('meeting_id', m.id).eq('auto', true).eq('closed', false);
+    const { data: old } = await admin.from('project_alerts').select('id, kind, text, todo_id').eq('meeting_id', m.id).eq('auto', true).eq('closed', false);
+    const keep = new Map();                                         // 다시 확정해도 그대로인 글은 남김 (달린 댓글이 지워지지 않게)
+    const same = (x) => x.todo_id || `${x.kind}:${x.text}`;
     if (m.alerts_on) {
       const s = m.summary || {};
       const { data: todos } = await admin.from('meeting_todos').select('*').eq('meeting_id', m.id).eq('done', false);
@@ -76,8 +79,13 @@ export const meetingRoutes = {
         ...(todos || []).filter((t) => t.due_date).map((t) => ({ kind: 'todo', text: t.text, due_date: t.due_date, todo_id: t.id })),
         ...(s.open_issues || []).map((t) => ({ kind: 'open', text: t })),
       ].slice(0, 30).map((x) => ({ ...x, project_id: m.project_id, meeting_id: m.id, auto: true, created_by: me.id }));
-      if (rows.length) await admin.from('project_alerts').insert(rows);
+      for (const x of rows) { const o = (old || []).find((a) => same(a) === same(x) && !keep.has(a.id)); if (o) keep.set(o.id, x); }
+      for (const [id, x] of keep) if (x.kind === 'todo') await admin.from('project_alerts').update({ text: x.text, due_date: x.due_date }).eq('id', id);
+      const used = new Set(keep.values()), add = rows.filter((x) => !used.has(x));
+      if (add.length) await admin.from('project_alerts').insert(add);
     }
+    const gone = (old || []).filter((a) => !keep.has(a.id)).map((a) => a.id);
+    if (gone.length) await admin.from('project_alerts').delete().in('id', gone);
     const { data: mem } = await admin.from('project_members').select('user_id').eq('project_id', m.project_id);
     const notes = (mem || []).filter((x) => x.user_id !== me.id).map((x) => ({ user_id: x.user_id, project_id: m.project_id, title: '회의록이 공유되었습니다', body: `${m.title} · ${m.summary?.one_line || ''}`.slice(0, 300), link: `/projects/${m.project_id}/meeting?m=${m.id}` }));
     if (notes.length) await admin.from('notifications').insert(notes);

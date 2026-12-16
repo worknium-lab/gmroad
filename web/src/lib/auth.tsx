@@ -5,9 +5,9 @@ import { sb, q } from './supabase';
 export type Profile = {
   id: string; username: string; name: string; company_id: string | null; role: string;
   emp_no?: string; dept?: string; rank?: string; position?: string; phone?: string; phone_public?: boolean;
-  email?: string; address?: string; hire_date?: string; must_change_password: boolean; active: boolean;
+  email?: string; address?: string; hire_date?: string; stamp_path?: string | null; leave_used_days?: number | null; leave_used_on?: string | null; must_change_password: boolean; active: boolean;
 };
-export type Company = { id: string; code: string; name: string; biz_no?: string; ceo?: string; address?: string; sort: number };
+export type Company = { id: string; code: string; name: string; biz_no?: string; ceo?: string; address?: string; leave_basis?: 'hire' | 'fiscal'; sort: number };
 
 type Ctx = {
   session: Session | null; profile: Profile | null; companies: Company[]; loading: boolean;
