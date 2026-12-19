@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { sb, q } from '../../lib/supabase';
 import { loadStructure } from '../../lib/data';
 import { signedUrls } from '../../lib/files';
@@ -7,7 +8,9 @@ import { today, dateK, dt, qty, won, REPORT, REQ, PHOTO_KINDS } from '../../lib/
 import { useLoad, Loading, Pill, Empty, useSigned, useToast, cols } from '../../lib/ui';
 
 export default function Site({ pid }: { pid: string }) {
-  const [sub, setSub] = useState<'daily' | 'photos' | 'drawings' | 'requests'>('daily');
+  const [sp, setSp] = useSearchParams();
+  const sub = (['photos', 'drawings', 'requests'].includes(sp.get('v') || '') ? sp.get('v') : 'daily') as 'daily' | 'photos' | 'drawings' | 'requests';
+  const setSub = (k: string) => setSp(k === 'daily' ? {} : { v: k }, { replace: true });
   return (
     <>
       <div className="subtabs" role="tablist" aria-label="현장 현황">
@@ -139,7 +142,7 @@ function Drawings({ pid }: { pid: string }) {
   if (loading) return <Loading />;
   return (
     <section className="card"><h2>설계도면 ({data?.length || 0}장)</h2>
-      {!data?.length ? <Empty>② 서류 탭에서 설계도면을 올리면 여기와 현장 앱에 나타납니다.</Empty> : data.map((d) => (
+      {!data?.length ? <Empty>설계 · 계약서류에 설계도면을 올리면 여기와 현장 앱에 나타납니다.</Empty> : data.map((d) => (
         <button key={d.id} className="row between" onClick={() => open(d)} style={{ border: 0, borderTop: '1px solid var(--line-2)', background: 'none', padding: '12px 0', cursor: 'pointer', width: '100%', textAlign: 'left' }}>
           <span>{d.file_name}</span><span className="muted">v{d.version} · {dt(d.created_at)}</span></button>))}
     </section>

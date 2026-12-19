@@ -38,7 +38,7 @@ export default function Progress({ pid, onChange }: { pid: string; onChange: () 
   };
   if (loading || !data || !calc) return <Loading />;
   const { st, pending } = data;
-  if (!data.rows.length) return <Empty>③ 공사 구성 탭에서 시설물 · 위치 · 공종과 위치별 설계수량을 먼저 넣어 주세요.</Empty>;
+  if (!data.rows.length) return <Empty>공사 구성에서 시설물 · 위치 · 공종과 위치별 설계수량을 먼저 넣어 주세요.</Empty>;
   const locName = (id: string) => { for (const f of st.facilities) { const l = f.locations.find((x) => x.id === id); if (l) return `${f.name} › ${l.name}`; } return ''; };
   const wName = (id: string) => st.works.find((w) => w.id === id);
   const show = (c: any) => (c ? <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}><span style={{ color: c.p >= 100 ? 'var(--green)' : undefined, fontWeight: c.p >= 100 ? 700 : 400 }}>{c.p === null ? '-' : c.p.toFixed(1) + '%'}</span><span style={{ width: 72 }}><Bar v={c.p || 0} /></span></span> : <span style={{ color: 'var(--muted)' }}>—</span>);

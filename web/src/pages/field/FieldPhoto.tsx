@@ -8,11 +8,11 @@ import { useField } from './FieldShell';
 import { today, PHOTO_KINDS, dt } from '../../lib/format';
 import { useToast, useSigned } from '../../lib/ui';
 
-export default function FieldPhoto() {
+/** 사진 고르기 · 올리기 (폰 · PC 화면이 같이 씀) */
+export function usePhotos() {
   const { profile } = useAuth();
   const { pid, report, ensureReport, hold } = useField();
   const toast = useToast();
-  const cam = useRef<HTMLInputElement>(null); const alb = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [st, setSt] = useState<Structure | null>(null);
@@ -20,7 +20,7 @@ export default function FieldPhoto() {
   const [list, setList] = useState<any[]>([]);
   const [m, setM] = useState({ location_id: '', work_item_id: '', kind: '시공 중', memo: '', request_id: '' });
   const [busy, setBusy] = useState(false);
-  useEffect(() => { hold.current = busy ? '사진을 올리는 중입니다. 그래도 현장을 바꿀까요?' : files.length ? `아직 올리지 않은 사진 ${files.length}장이 있습니다. 현장을 바꾸면 사라집니다. 바꿀까요?` : ''; return () => { hold.current = ''; }; }, [files.length, busy]);
+  useEffect(() => { hold.current = busy ? '사진을 올리는 중입니다. 그래도 나갈까요?' : files.length ? `아직 올리지 않은 사진 ${files.length}장이 있습니다. 나가면 사라집니다. 나갈까요?` : ''; return () => { hold.current = ''; }; }, [files.length, busy]);
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   const urls = useSigned(list.map((p) => p.thumb_path || p.storage_path));
 
@@ -53,6 +53,13 @@ export default function FieldPhoto() {
     setBusy(false);
   };
   const facLocs = st?.facilities.flatMap((f) => f.locations.map((l) => ({ id: l.id, name: `${f.name} › ${l.name}` }))) || [];
+  const drop = (i: number) => { setFiles(files.filter((_, j) => j !== i)); setPreviews(previews.filter((_, j) => j !== i)); };
+  return { pid, files, previews, st, reqs, list, m, setM, busy, gps, urls, pick, send, drop, facLocs };
+}
+
+export default function FieldPhoto() {
+  const { pid, files, previews, st, reqs, list, m, setM, busy, gps, urls, pick, send, drop, facLocs } = usePhotos();
+  const cam = useRef<HTMLInputElement>(null); const alb = useRef<HTMLInputElement>(null);
 
   return (
     <>
@@ -66,7 +73,7 @@ export default function FieldPhoto() {
       {files.length > 0 && <section className="fcard">
         <h2>{files.length}장 등록</h2>
         <div className="row" style={{ flexWrap: 'nowrap', overflowX: 'auto' }}>{previews.map((u, i) => <div key={u} style={{ position: 'relative', flex: 'none' }}><img src={u} alt="" style={{ width: 88, height: 88, objectFit: 'cover', borderRadius: 8 }} />
-          <button aria-label="빼기" onClick={() => { setFiles(files.filter((_, j) => j !== i)); setPreviews(previews.filter((_, j) => j !== i)); }} style={{ position: 'absolute', top: 2, right: 2, width: 26, height: 26, borderRadius: 13, border: 0, background: 'rgba(0,0,0,.6)', color: '#fff' }}>✕</button></div>)}</div>
+          <button aria-label="빼기" onClick={() => drop(i)} style={{ position: 'absolute', top: 2, right: 2, width: 26, height: 26, borderRadius: 13, border: 0, background: 'rgba(0,0,0,.6)', color: '#fff' }}>✕</button></div>)}</div>
         {gps && <span className="muted">GPS 기록됨 · {gps.lat.toFixed(4)}, {gps.lng.toFixed(4)}</span>}
         <div className="field"><label htmlFor="pl">시설물 › 위치</label><select id="pl" className="input" value={m.location_id} onChange={(e) => setM({ ...m, location_id: e.target.value })}><option value="">선택 안 함</option>{facLocs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></div>
         <div className="field"><label htmlFor="pw">공종</label><select id="pw" className="input" value={m.work_item_id} onChange={(e) => setM({ ...m, work_item_id: e.target.value })}><option value="">선택 안 함</option>{st?.works.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></div>

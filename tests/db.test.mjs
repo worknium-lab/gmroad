@@ -684,6 +684,37 @@ check('021: 새 표에 라이선스 잠금이 붙음', (await q(`select count(*)
   await mark(U.ed, 'ready');
 }
 
+{ // --- 033: 체험(게스트) 계정 ---
+  const co = (await q(`select id from gm.companies order by sort limit 1`)).rows[0].id, U = {};
+  for (const k of ['gs', 'ed']) {
+    U[k] = crypto.randomUUID(); await q(`insert into auth.users values ($1,$2)`, [U[k], k + '-033@gm.local']);
+    await q(`insert into gm.profiles (id, username, name, role, company_id) values ($1,$2,$2,'staff',$3)`, [U[k], k + '033', co]);
+  }
+  const pj = (await q(`insert into gm.projects (company_id, name) values ($1,'체험 시험') returning id`, [co])).rows[0].id;
+  for (const k of ['gs', 'ed']) await q(`insert into gm.project_members (project_id, user_id, can_boq, can_labor) values ($1,$2,true,true)`, [pj, U[k]]);
+  await q(`insert into gm.guests (user_id) values ($1)`, [U.gs]);
+  const run = async (u, s, v = []) => { try { return (await asCommit(u, () => q(s, v))).rowCount; } catch (e) { return e.message; } };
+  const no = (r) => typeof r === 'string' && r.includes('체험 계정');
+  const tables = (await q(`select c.relname t, (select a.attname from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attgenerated = '' order by a.attnum limit 1) col
+    from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname='gm' and c.relkind in ('r','p') order by 1`)).rows;
+  // 권한이 아예 없는 표는 'permission denied' 로 막힘
+  const shut = (r) => no(r) || (typeof r === 'string' && r.includes('permission denied')), open = [];
+  for (const { t, col } of tables) for (const s of [`insert into gm."${t}" default values`, `update gm."${t}" set "${col}" = "${col}"`, `delete from gm."${t}"`]) if (!shut(await run(U.gs, s))) open.push(s);
+  check(`033: 게스트는 모든 표(${tables.length}개)에 넣기 · 고치기 · 지우기 불가`, open.length === 0 && tables.length > 50); if (open.length) console.log(open);
+  check('033: 게스트도 프로젝트는 보임', (await run(U.gs, `select 1 from gm.projects where id=$1`, [pj])) === 1);
+  check('033: DB 함수를 거친 쓰기도 막음', no(await run(U.gs, `select gm.push_register('https://e/x','k','a','t')`)));
+  check('033: 다른 직원은 그대로 저장됨', (await run(U.ed, `update gm.projects set name='체험 시험2' where id=$1`, [pj])) === 1);
+  const up = (u) => run(u, `insert into storage.objects (bucket_id, name) values ('project-files', $1)`, [pj + '/docs/' + u]);
+  check('033: 파일 올리기 · 지우기는 게스트만 막음', typeof (await up(U.gs)) === 'string' && (await up(U.ed)) === 1 && (await run(U.gs, `delete from storage.objects where name like $1`, [pj + '%'])) === 0 && (await run(U.ed, `delete from storage.objects where name like $1`, [pj + '%'])) === 1);
+  const mail = async (id) => { try { return (await q(`update auth.users set email = 'z' || email where id=$1`, [id])).rowCount; } catch (e) { return e.message; } };
+  check('033: 로그인 정보는 게스트만 잠김', no(await mail(U.gs)) && (await mail(U.ed)) === 1 && (await q(`update auth.users set email = email where id=$1`, [U.gs])).rowCount === 1);
+  let seen = false; try { await as(U.gs, () => q(`select * from gm.guests`)); seen = true; } catch { /* 막힘 */ }
+  check('033: 게스트 표는 못 보고, 본인이 게스트인지만 알 수 있음', !seen && (await as(U.gs, () => q(`select gm.is_guest() g`))).rows[0].g === true && (await as(U.ed, () => q(`select gm.is_guest() g`))).rows[0].g === false);
+  await q(`create table gm.zz_new (id int)`); await q(`grant all on gm.zz_new to authenticated`);
+  check('033: 앞으로 만드는 표에도 자동으로 걸림', no(await run(U.gs, `insert into gm.zz_new values (1)`))); await q(`drop table gm.zz_new`);
+  await q(`delete from gm.projects where id=$1`, [pj]); for (const k of ['gs', 'ed']) await q(`delete from auth.users where id=$1`, [U[k]]);
+}
+
 // --- 계정 초기화 (scripts/reset-accounts.sql) ---
 await q(`insert into auth.users values ('00000000-0000-0000-0000-0000000000aa', 'someone@hobis.app')`);
 const before = (await q(`select count(*)::int n from gm.projects`)).rows[0].n;
@@ -692,6 +723,99 @@ check('계정 초기화: GM 계정 모두 지워짐', (await q(`select count(*):
 check('계정 초기화: 다른 앱 계정은 그대로', (await q(`select count(*)::int n from auth.users where email = 'someone@hobis.app'`)).rows[0].n === 1);
 check('계정 초기화: 프로젝트 자료는 그대로', (await q(`select count(*)::int n from gm.projects`)).rows[0].n === before && before > 0);
 check('계정 초기화: 작성자 칸만 비워짐', (await q(`select count(*)::int n from gm.projects where created_by is not null`)).rows[0].n === 0);
+
+{ // --- 036 서류 추가 · 양식 작성 ---
+  const co = (await q(`select id from gm.companies order by sort limit 1`)).rows[0].id, U = {};
+  for (const [k, role] of [['ed', 'staff'], ['vw', 'viewer'], ['fd', 'field'], ['out', 'staff']]) {
+    U[k] = crypto.randomUUID(); await q(`insert into auth.users values ($1,$2)`, [U[k], k + '-036@gm.local']);
+    await q(`insert into gm.profiles (id, username, name, role, company_id) values ($1,$2,$2,$3,$4)`, [U[k], k + '036', role, co]);
+  }
+  const pj = (await q(`insert into gm.projects (company_id, name) values ($1,'양식 시험') returning id`, [co])).rows[0].id;
+  for (const k of ['ed', 'vw', 'fd']) await q(`insert into gm.project_members (project_id, user_id) values ($1,$2)`, [pj, U[k]]);
+  const run = async (u, s, v = []) => { try { return (await asCommit(u, () => q(s, v))).rowCount; } catch { return -1; } };
+  const item = (u, k, st = 'start', name = '새 서류', who = u) => run(u, `insert into gm.site_doc_items (project_id, item, stage, name, created_by) values ($1,$2,$3,$4,$5)`, [pj, k, st, name, who]);
+  check('036: 서류 추가는 편집 권한만', (await item(U.ed, 'start.x_seal')) === 1 && (await item(U.vw, 'start.c_1')) === -1 && (await item(U.fd, 'start.c_1')) === -1 && (await item(U.out, 'start.c_1')) === -1 && (await item(U.ed, 'start.c_1', 'start', '새 서류', U.vw)) === -1);
+  check('036: 같은 서류 두 번 · 빈 이름 · 단계가 다른 열쇠는 안 됨', (await item(U.ed, 'start.x_seal')) === -1 && (await item(U.ed, 'start.c_2', 'start', '  ')) === -1 && (await item(U.ed, 'basic.c_2')) === -1);
+  check('036: 이름만 고치고, 참여자는 보기만', (await run(U.ed, `update gm.site_doc_items set name='고친 이름' where project_id=$1`, [pj])) === 1 && (await run(U.ed, `update gm.site_doc_items set item='start.zz' where project_id=$1`, [pj])) === -1 && (await run(U.vw, `select 1 from gm.site_doc_items where project_id=$1`, [pj])) === 1 && (await run(U.out, `select 1 from gm.site_doc_items where project_id=$1`, [pj])) === 0 && (await run(U.vw, `delete from gm.site_doc_items where project_id=$1`, [pj])) === 0);
+  const form = (u, d) => run(u, `insert into gm.site_doc_forms (project_id, item, data, updated_by) values ($1,'start.common',$2,$3) on conflict (project_id, item) do update set data=excluded.data, updated_by=excluded.updated_by`, [pj, JSON.stringify(d), u]);
+  check('036: 양식 값은 편집 권한만 넣고 봄', (await form(U.ed, { people: { manager: { name: '김견본', birth: '900101-1' } }, corpNo: '000000-0000000' })) === 1 && (await form(U.ed, { name: '고침' })) === 1 && (await form(U.vw, {})) === -1 && (await form(U.out, {})) === -1
+    && (await run(U.ed, `select 1 from gm.site_doc_forms where project_id=$1`, [pj])) === 1 && (await run(U.vw, `select 1 from gm.site_doc_forms where project_id=$1`, [pj])) === 0 && (await run(U.fd, `select 1 from gm.site_doc_forms where project_id=$1`, [pj])) === 0 && (await run(U.out, `select 1 from gm.site_doc_forms`)) === 0);
+  check('036: 주민등록번호 뒷자리는 저장되지 않음', (await form(U.ed, { people: { manager: { birth: '900101-1234567' } } })) === -1 && (await form(U.ed, { people: { manager: { birth: '9001011234567' } } })) === -1);
+  check('036: 새로 만든 서류(항목)도 편집 권한만 넣고 뺌', (await item(U.ed, 'zabcdefghi.doc', 'zabcdefghi', '동절기 양생계획서')) === 1 && (await item(U.ed, 'zabcdefghi.c_1', 'zabcdefghi', '양생일지')) === 1 && (await item(U.vw, 'zbbbbbbbbb.doc', 'zbbbbbbbbb')) === -1
+    && (await run(U.vw, `delete from gm.site_doc_items where project_id=$1 and stage='zabcdefghi'`, [pj])) === 0 && (await run(U.ed, `delete from gm.site_doc_items where project_id=$1 and stage='zabcdefghi'`, [pj])) === 2);
+  check('036: 서류 빼기', (await run(U.ed, `delete from gm.site_doc_items where project_id=$1`, [pj])) === 1);
+  await q(`delete from gm.projects where id=$1`, [pj]); for (const k of Object.keys(U)) await q(`delete from auth.users where id=$1`, [U[k]]);
+}
+
+{ // --- 035 프로젝트 회사 직접 입력 ---
+  const co = (await q(`select id from gm.companies order by sort limit 1`)).rows[0].id;
+  const r = (await q(`insert into gm.projects (company_id, company_name, name) values ($1,'새로 적은 회사(주)','회사 이름 시험') returning id, company_name`, [co])).rows[0];
+  check('035 프로젝트에 회사 이름을 직접 넣음', r.company_name === '새로 적은 회사(주)');
+  check('035 빈 회사 이름은 안 됨', await q(`update gm.projects set company_name='  ' where id=$1`, [r.id]).then(() => false, () => true));
+  await q(`delete from gm.projects where id=$1`, [r.id]);
+}
+
+{ // 034 프로젝트 기록
+  const no = async (u, s, a) => { try { return await as(u, async () => (await q(s, a)).rowCount === 0); } catch { return true; } };
+  const yes = async (u, s, a) => { try { return await as(u, async () => (await q(s, a)).rowCount > 0); } catch (e) { console.log(e.message); return false; } };
+  const ids = { admin: '00000000-0000-0000-0034-000000000001', staff: '00000000-0000-0000-0034-000000000002', field: '00000000-0000-0000-0034-000000000003', other: '00000000-0000-0000-0034-000000000004' };   // 앞 시험이 바꿔 놓은 계정과 섞이지 않게 새로
+  for (const [k, id] of Object.entries(ids)) { await q(`insert into auth.users values ($1, $2)`, [id, k + '34@gm.local']); await q(`insert into gm.profiles (id, username, name, role, company_id) values ($1,$2,$2,$3,$4)`, [id, k + '34', { admin: 'company_admin', other: 'staff' }[k] || k, co[k === 'other' ? 1 : 0].id]); }
+  const pid = (await q(`insert into gm.projects (company_id, name) values ($1,'기록 시험') returning id`, [co[0].id])).rows[0].id;
+  await q(`insert into gm.project_members (project_id, user_id, can_field) values ($1,$2,true),($1,$3,true)`, [pid, ids.staff, ids.field]);
+  const add = `insert into gm.project_alerts (project_id, kind, text, created_by) values ($1,$2,'글',$3) returning id, created_by`;
+  check('기록: 현장 담당자가 글 · 송장을 올림', await yes(ids.field, add, [pid, 'post', ids.field]) && await yes(ids.field, add, [pid, 'invoice', ids.field]));
+  check('기록: 현장 담당자는 공지 · 결정을 못 올림', await no(ids.field, add, [pid, 'notice', ids.field]) && await no(ids.field, add, [pid, 'decision', ids.field]));
+  check('기록: 다른 회사 사람은 못 올림', await no(ids.other, add, [pid, 'post', ids.other]));
+  const mine = await asCommit(ids.field, async () => (await q(add, [pid, 'post', ids.staff])).rows[0]);
+  check('기록: 남의 이름으로 올려도 본인 이름으로 남음', mine.created_by === ids.field);
+  const other = await asCommit(ids.staff, async () => (await q(add, [pid, 'post', ids.staff])).rows[0]);
+  const file = `insert into gm.alert_files (alert_id, storage_path, file_name) values ($1,$2,'a.dwg') returning id`;
+  const path = (u, p = pid) => `${p}/posts/${u}/1_a.dwg`;
+  check('기록 파일: 자기 글에 자기 폴더 파일만', await yes(ids.field, file, [mine.id, path(ids.field)]) && await no(ids.field, file, [mine.id, path(ids.staff)]) && await no(ids.field, file, [mine.id, `${pid}/docs/contract/x.pdf`]) && await no(ids.field, file, [mine.id, path(ids.field, ids.admin)]));
+  check('기록 파일: 현장 담당자는 남의 글에 못 붙임', await no(ids.field, file, [other.id, path(ids.field)]));
+  await asCommit(ids.field, () => q(file, [mine.id, path(ids.field)]));
+  check('기록 파일: 다른 회사 사람에게 안 보임', await no(ids.other, `select 1 from gm.alert_files`) && await yes(ids.staff, `select 1 from gm.alert_files`));
+  const react = `insert into gm.alert_reactions (alert_id, user_id, kind) values ($1,$2,$3) returning kind`;
+  check('공감: 볼 수 있는 사람만, 본인 이름으로, 정한 세 가지만', await yes(ids.field, react, [other.id, ids.field, 'heart']) && await no(ids.field, react, [other.id, ids.staff, 'heart']) && await no(ids.other, react, [other.id, ids.other, 'heart']) && await no(ids.field, react, [other.id, ids.field, 'zzz']));
+  await asCommit(ids.staff, () => q(react, [mine.id, ids.staff, 'check']));
+  check('공감: 남의 공감은 못 지움', await no(ids.field, `delete from gm.alert_reactions where user_id = $1 returning 1`, [ids.staff]) && await yes(ids.staff, `delete from gm.alert_reactions where user_id = $1 returning 1`, [ids.staff]));
+  check('기록: 현장 담당자는 자기 글만 지움', await no(ids.field, `delete from gm.project_alerts where id = $1 returning 1`, [other.id]) && await yes(ids.field, `delete from gm.project_alerts where id = $1 returning 1`, [mine.id]));
+  check('기록: 현장 담당자는 글을 공지로 바꾸지 못함', await no(ids.field, `update gm.project_alerts set kind = 'notice' where id = $1 returning 1`, [mine.id]));
+  await q(`insert into storage.objects (bucket_id, name) values ('project-files', $1), ('project-files', $2)`, [path(ids.field), path(ids.staff)]);
+  const rm = `delete from storage.objects where name = $1 returning 1`;
+  check('기록 파일: 저장소에서도 자기 파일만 지움', await yes(ids.field, rm, [path(ids.field)]) && await no(ids.field, rm, [path(ids.staff)]) && await no(ids.other, rm, [path(ids.field)]));
+  const dc = `insert into gm.site_doc_comments (project_id, item, body, author_id) values ($1,'start.report',$2,$3) returning id`;
+  check('서류 댓글: 볼 수 있는 사람만, 본인 이름으로만', await yes(ids.staff, dc, [pid, '확인', ids.staff]) && await no(ids.other, dc, [pid, '확인', ids.other]) && await no(ids.staff, dc, [pid, '확인', ids.admin]));
+  await asCommit(ids.staff, () => q(dc, [pid, '먼저', ids.staff])); await asCommit(ids.admin, () => q(dc, [pid, '답', ids.admin]));
+  check('서류 댓글: 먼저 댓글 단 사람에게 알림', (await q(`select 1 from gm.notifications where user_id = $1 and title like '%서류 댓글' and body like '%답'`, [ids.staff])).rowCount === 1);
+  await q(`insert into gm.guests (user_id) values ($1) on conflict do nothing`, [ids.staff]);
+  check('체험 계정: 기록 · 공감 · 서류 댓글도 저장 안 됨', await no(ids.staff, add, [pid, 'post', ids.staff]) && await no(ids.staff, react, [other.id, ids.staff, 'x']) && await no(ids.staff, dc, [pid, 'x', ids.staff]) && await no(ids.staff, file, [other.id, path(ids.staff)]));
+  await q(`delete from gm.guests where user_id = $1`, [ids.staff]);
+}
+
+{ // --- 037: 니메스트 내역서 ---
+  const co = (await q(`select id from gm.companies order by sort limit 1`)).rows[0].id, U = {};
+  for (const [k, role] of [['ed', 'staff'], ['no', 'staff'], ['fd', 'field'], ['gs', 'staff']]) { U[k] = crypto.randomUUID(); await q(`insert into auth.users values ($1,$2)`, [U[k], k + '-037@gm.local']); await q(`insert into gm.profiles (id, username, name, role, company_id) values ($1,$2,$2,$3,$4)`, [U[k], k + '037', role, co]); }
+  const pj = (await q(`insert into gm.projects (company_id, name) values ($1,'내역서 시험') returning id`, [co])).rows[0].id;
+  for (const k of ['ed', 'no', 'fd', 'gs']) await q(`insert into gm.project_members (project_id, user_id, can_boq) values ($1,$2,$3)`, [pj, U[k], k !== 'no']);
+  await q(`insert into gm.guests (user_id) values ($1)`, [U.gs]);
+  const run = async (u, s, v = []) => { try { return (await asCommit(u, () => q(s, v))).rows; } catch (e) { return e.message; } }, bad = (r) => typeof r === 'string', none = (r) => Array.isArray(r) && !r.length;
+  const add = `insert into gm.boq_books (project_id, data, docs, source) values ($1,'{"a":0}','{}','처음') returning version, updated_by`, up = `update gm.boq_books set data=$2 where project_id=$1 and version=$3 returning version`, see = `select 1 from gm.boq_books where project_id=$1`;
+  check('037: 내역서 권한 없는 직원 · 현장 담당자 · 체험 계정은 못 만듦', bad(await run(U.no, add, [pj])) && bad(await run(U.fd, add, [pj])) && bad(await run(U.gs, add, [pj])));
+  const a = await run(U.ed, add, [pj]); check('037: 권한 있는 직원은 만들고 이름이 남음', a[0]?.version === 1 && a[0]?.updated_by === U.ed);
+  check('037: 버전이 맞을 때만 고쳐짐', (await run(U.ed, up, [pj, '{"a":1}', 1]))[0]?.version === 2 && none(await run(U.ed, up, [pj, '{"a":9}', 1])));
+  check('037: 내역서 권한이 있어야 보임', (await run(U.ed, see, [pj])).length === 1 && (await run(U.gs, see, [pj])).length === 1 && none(await run(U.no, see, [pj])));
+  check('037: 현장 담당자는 보기만, 체험 계정은 저장 안 됨', none(await run(U.fd, up, [pj, '{}', 2])) && bad(await run(U.gs, up, [pj, '{}', 2])));
+  check('037: 버전 · 고친 사람은 화면에서 못 적음', bad(await run(U.ed, `update gm.boq_books set version=50 where project_id=$1`, [pj])) && bad(await run(U.ed, `delete from gm.boq_books where project_id=$1`, [pj])));
+  const bk = `select data from gm.boq_book_backups where project_id=$1 order by created_at`;
+  check('037: 저장만 하면 사본이 안 생김', none(await run(U.ed, bk, [pj])));
+  for (let i = 0; i < 7; i++) await run(U.ed, `update gm.boq_books set data=$2, source=$3 where project_id=$1`, [pj, JSON.stringify({ n: i }), 's' + i]);
+  const b = await run(U.ed, bk, [pj]); check('037: 통째로 바꾸면 바꾸기 전 것이 최근 5개까지 남음', b.length === 5 && b[4].data.n === 5 && b[0].data.n === 1);
+  check('037: 사본은 권한 있는 사람만 보고 화면에서 못 고침', none(await run(U.no, bk, [pj])) && bad(await run(U.ed, `delete from gm.boq_book_backups where project_id=$1`, [pj])));
+  const mp = `insert into gm.boq_import_maps (company_id, client, data) values ($1,'시험 발주처','{}') on conflict (company_id, client) do update set data='{"x":1}' returning 1`, co2 = (await q(`insert into gm.companies (code, name) values ('t037','다른 회사') returning id`)).rows[0].id;
+  check('037: 열 맞춤은 자기 회사 직원만 기억', (await run(U.ed, mp, [co])).length === 1 && bad(await run(U.ed, mp, [co2])) && bad(await run(U.fd, mp, [co])) && bad(await run(U.gs, mp, [co])));
+  await q(`delete from gm.projects where id=$1`, [pj]); check('037: 공사를 지우면 내역서도 같이 지워짐', (await q(see, [pj])).rowCount === 0 && (await q(bk, [pj])).rowCount === 0);
+}
 
 await c.end();
 await db.stop();

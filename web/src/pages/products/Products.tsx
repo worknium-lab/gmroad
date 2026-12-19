@@ -323,7 +323,7 @@ export function DeliveryPage() {
 }
 
 /* ---------- 납품 목록 한 줄 ---------- */
-function DeliveryList({ rows, hideProduct, onEdit, compact }: { rows: Delivery[]; hideProduct?: boolean; onEdit?: (d: Delivery) => void; compact?: boolean }) {
+function DeliveryList({ rows, hideProduct, hideProject, onEdit, compact }: { rows: Delivery[]; hideProduct?: boolean; hideProject?: boolean; onEdit?: (d: Delivery) => void; compact?: boolean }) {
   if (compact) return (
     <table className="tbl"><tbody>{rows.map((x) => (
       <tr key={x.id}><td className="num muted" style={{ whiteSpace: 'nowrap' }}>{x.delivered_on.slice(5).replace('-', '.')}</td>
@@ -332,13 +332,13 @@ function DeliveryList({ rows, hideProduct, onEdit, compact }: { rows: Delivery[]
   );
   return (
     <div className="tbl-wrap"><table className="tbl">
-      <thead><tr><th>납품일</th><th>구분</th>{!hideProduct && <th>제품</th>}<th>공사명</th><th>수요기관</th><th className="r">수량</th><th className="r">단가</th><th className="r">금액</th>{onEdit && <th />}</tr></thead>
+      <thead><tr><th>납품일</th><th>구분</th>{!hideProduct && <th>제품</th>}{!hideProject && <><th>공사명</th><th>수요기관</th></>}<th className="r">수량</th><th className="r">단가</th><th className="r">금액</th>{onEdit && <th />}</tr></thead>
       <tbody>{rows.map((x) => (
         <tr key={x.id}>
           <td className="num" style={{ whiteSpace: 'nowrap' }}>{x.delivered_on}</td><td><KindPill k={x.kind} /></td>
           {!hideProduct && <td><Link to={'/products/' + x.product_id}>{x.products?.name || '(제품)'}</Link>{x.products?.spec && <div className="muted">{x.products.spec}</div>}</td>}
-          <td>{x.project_id ? <Link to={'/projects/' + x.project_id}>{x.project_name}</Link> : x.project_name || <span className="muted">-</span>}{x.contractor && <div className="muted">{x.contractor}</div>}</td>
-          <td>{x.client || '-'}</td>
+          {!hideProject && <><td>{x.project_id ? <Link to={'/projects/' + x.project_id}>{x.project_name}</Link> : x.project_name || <span className="muted">-</span>}{x.contractor && <div className="muted">{x.contractor}</div>}</td>
+          <td>{x.client || '-'}</td></>}
           <td className="r">{Number(x.qty).toLocaleString('ko-KR')} {x.products?.unit}</td><td className="r">{won(x.price)}</td><td className="r"><b>{won(x.amount)}</b></td>
           {onEdit && <td><button className="btn sm" onClick={() => onEdit(x)}>고치기</button></td>}
         </tr>))}</tbody>
@@ -459,9 +459,9 @@ export function ProjectDeliveries({ pid }: { pid: string }) {
   if (!rows?.length) return null;
   const tot = rows.reduce((s, x) => s + Number(x.amount), 0);
   return (
-    <section className="card">
+    <section className="card" style={{ gridColumn: '1 / -1' }}>
       <div className="card-h"><h2>이 현장 납품 제품 {rows.length}건 · {won(tot)}원</h2><Link className="btn sm" to="/products/deliveries">납품이력</Link></div>
-      <DeliveryList rows={rows} />
+      <DeliveryList rows={rows} hideProject />
     </section>
   );
 }

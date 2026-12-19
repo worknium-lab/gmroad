@@ -1,5 +1,5 @@
 import { PushNudge } from '../../components/PushCard';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { sb, q } from '../../lib/supabase';
 import { useField } from './FieldShell';
@@ -8,8 +8,11 @@ import { useToast, Pill } from '../../lib/ui';
 
 const DEFAULT_TRADES = ['보통인부', '특별인부', '용접공', '신호수 · 안전'];
 
-export default function FieldToday() {
-  const { pid, report, ensureReport, reloadReport } = useField();
+/** 오늘 작업일보의 내용과 저장 (폰 · PC 화면이 같이 씀) */
+export function useToday() {
+  const { pid, report, ensureReport: ensure, reloadReport } = useField();
+  const own = useRef(false);                                                    // 내가 방금 만든 일보면 적던 내용을 덮어쓰지 않음
+  const ensureReport = () => { if (!report) own.current = true; return ensure(); };
   const toast = useToast();
   const [crews, setCrews] = useState<any[]>([]);
   const [eqs, setEqs] = useState<any[]>([]);
@@ -27,18 +30,22 @@ export default function FieldToday() {
       sb.from('photos').select('id', { count: 'exact', head: true }).eq('project_id', pid).gte('created_at', today() + 'T00:00:00'),
       sb.from('material_moves').select('id', { count: 'exact', head: true }).eq('report_id', report.id),
     ]);
-    setCrews(c.length ? c : DEFAULT_TRADES.map((t, i) => ({ trade: t, company: '', headcount: 0, sort: i })));
-    setEqs(e); setNote(report.work_note || ''); setWeather(report.weather || '');
+    if (own.current) own.current = false;
+    else { setCrews(c.length ? c : DEFAULT_TRADES.map((t, i) => ({ trade: t, company: '', headcount: 0, sort: i })));
+    setNote(report.work_note || ''); setWeather(report.weather || ''); }
+    setEqs(e);
     setCounts({ entries: pe.count || 0, photos: ph.count || 0, moves: mm.count || 0 });
   };
   useEffect(() => { load(); }, [report?.id, pid]);
 
-  const saveCrews = async (list = crews) => {
+  const writeCrews = async (list: any[]) => {
     const r = await ensureReport();
     await q(sb.from('daily_crews').delete().eq('report_id', r.id));
     const rows = list.filter((c) => c.trade.trim()).map((c, i) => ({ report_id: r.id, trade: c.trade, company: c.company || null, headcount: c.headcount, sort: i }));
     if (rows.length) await q(sb.from('daily_crews').insert(rows));
   };
+  const line = useRef<Promise<unknown>>(Promise.resolve());                     // 빠르게 눌러도 한 번씩 차례로 저장 (같은 직종이 두 줄 되지 않게)
+  const saveCrews = (list = crews) => { const p = line.current.catch(() => {}).then(() => writeCrews(list)); line.current = p; return p; };
   const saveNote = async () => { const r = await ensureReport(); await q(sb.from('daily_reports').update({ work_note: note, weather }).eq('id', r.id)); };
   const bump = (i: number, d: number) => { const n = crews.map((c, j) => (j === i ? { ...c, headcount: Math.max(0, c.headcount + d) } : c)); setCrews(n); saveCrews(n).catch((e) => toast(e.message)); };
   const addEq = async () => {
@@ -52,6 +59,12 @@ export default function FieldToday() {
   const total = crews.reduce((s, c) => s + c.headcount, 0);
   const st = report ? REPORT[report.status] : ['작성 전', ''];
 
+  const delEq = async (id: string) => { try { await q(sb.from('daily_equipment').delete().eq('id', id)); load(); } catch (e: any) { toast(e.message); } };
+  return { pid, toast, report, crews, setCrews, eqs, eq, setEq, note, setNote, weather, setWeather, counts, locked, saveCrews, saveNote, bump, addEq, delEq, submit, total, st };
+}
+
+export default function FieldToday() {
+  const { pid, report, crews, setCrews, eqs, eq, setEq, note, setNote, weather, setWeather, counts, locked, saveCrews, saveNote, bump, addEq, delEq, submit, total, st } = useToday();
   return (
     <>
       <div className="row between"><h1 style={{ fontSize: 20 }}>{dateK(today())} 작업일보</h1><Pill c={st[1]}>{st[0]}</Pill></div>
@@ -82,7 +95,7 @@ export default function FieldToday() {
         <h2>투입장비 · {eqs.length}대</h2>
         {eqs.map((e) => <div key={e.id} className="row between" style={{ borderTop: '1px solid var(--line-2)', paddingTop: 8 }}>
           <span><b>{e.name}</b> {e.spec} <Pill c={e.kind === '임대' ? 'orange' : 'blue'}>{e.kind}</Pill><div className="muted">{e.hours} · {e.vendor}</div></span>
-          <span className="row"><span className="num">{won(e.amount)}</span>{!locked && <button className="link" onClick={async () => { await sb.from('daily_equipment').delete().eq('id', e.id); load(); }}>삭제</button>}</span></div>)}
+          <span className="row"><span className="num">{won(e.amount)}</span>{!locked && <button className="link" onClick={() => delEq(e.id)}>삭제</button>}</span></div>)}
         {!locked && <div className="form-grid">
           <input aria-label="장비명" className="input" placeholder="장비명 (크레인)" value={eq.name} onChange={(e) => setEq({ ...eq, name: e.target.value })} />
           <input aria-label="규격" className="input" placeholder="규격 (25t)" value={eq.spec} onChange={(e) => setEq({ ...eq, spec: e.target.value })} />

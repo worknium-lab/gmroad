@@ -2,7 +2,7 @@ import { sb, q } from './supabase';
 
 export type Sub = { id?: string; name: string; amount: number; is_patent: boolean; sort?: number };
 export type Project = {
-  id: string; company_id: string; name: string; client: string | null; prime_contractor: string | null; prime_amount: number;
+  id: string; company_id: string; company_name: string | null; name: string; client: string | null; prime_contractor: string | null; prime_amount: number;
   start_date: string | null; end_date: string | null; patent_method: string | null; work_type: string | null; status: string; memo: string | null;
   project_subcontracts: Sub[]; summary?: { progress_pct: number; done_amount: number; design_amount: number; sub_amount: number };
 };

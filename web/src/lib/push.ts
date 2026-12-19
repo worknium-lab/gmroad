@@ -80,5 +80,5 @@ export async function logout() {
     const sub = await r?.pushManager.getSubscription();
     if (sub) await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
   } catch { /* 무시 */ }
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });   // 같은 아이디로 쓰는 다른 기기(체험 계정 등)는 그대로 둠
 }

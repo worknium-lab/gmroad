@@ -11,7 +11,7 @@ const CONTRACT_SUB = ['도급계약서', '하도급계약서', '변경계약서'
 // 하도급(특허) 공사 서류 6종. 모두 category 'contract' 로 저장하고 subcategory 로 나눔
 //   (도급계약서 · 하도급계약서는 다른 공사 구분과 같은 이름이라, 공사 구분을 바꿔도 올린 파일이 이어짐)
 type SubDoc = { title: string; slots: [string, string][]; contract?: boolean; boq?: boolean; any?: boolean };
-const SUB_DOCS: SubDoc[] = [
+export const SUB_DOCS: SubDoc[] = [
   { title: '도급계약서', slots: [['도급계약서', '']], contract: true },
   { title: '원 · 하도급 대비 내역서', slots: [['원하도급 대비내역서', '']], boq: true },
   { title: '하도급내역서', slots: [['하도급내역서', '']], boq: true },
@@ -97,13 +97,13 @@ export default function Docs({ pid, mode }: { pid: string; mode: 'design' | 'sub
                       {!canEdit && !of(k).length && <span className="sub">아직 서류가 없습니다.</span>}
                     </div>))}
                 </div>
-                {x.boq && <Link to={`/projects/${pid}/boq?v=sub`} style={{ fontSize: 13 }}>④ 내역서 › 하도급에서 만들기 ›</Link>}
+                {x.boq && <Link to={`/projects/${pid}/boq?doc=sub`} style={{ fontSize: 13 }}>내역서 › 하도급에서 만들기 ›</Link>}
               </div>))}
           </div>
         </section>
         <section className="card"><div className="card-h"><h2>현장 · 내역서에 쓰는 자료</h2><span className="muted">필요할 때만 올리세요</span></div>
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 12 }}>
-            {([['drawing', '현장 현황과 현장앱의 도면에 나옵니다.'], ['design_boq', "엑셀을 올린 뒤 ④ 내역서 탭에서 '가져오기'를 누르세요."]] as const).map(([c, help]) => (
+            {([['drawing', '현장 현황과 현장앱의 도면에 나옵니다.'], ['design_boq', "엑셀을 올린 뒤 내역서 화면에서 '가져오기'를 누르세요."]] as const).map(([c, help]) => (
               <div key={c} style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}><b>{DOC[c]}</b>
                 {canEdit && <FileDrop multiple={c === 'drawing'} label={busy === c ? '올리는 중…' : '파일 올리기'} onFiles={(f) => put(f, c)} />}
                 <span className="muted">{help}</span>
@@ -125,7 +125,7 @@ export default function Docs({ pid, mode }: { pid: string; mode: 'design' | 'sub
               <div className="row between"><b style={{ fontSize: 15 }}>{DOC[c]}</b>{list.length ? <Pill c="green">{list.length}개</Pill> : <Pill>없음</Pill>}</div>
               {canEdit && <FileDrop multiple={c === 'drawing'} label={busy === c ? '올리는 중…' : c === 'drawing' ? '도면 파일들 (PDF · DWG · 이미지)' : '파일 올리기'} onFiles={(f) => put(f, c)} />}
               {list.slice(0, c === 'drawing' ? 8 : 3).map((d) => <Row key={d.id} d={d} />)}
-              {c === 'design_boq' && <span className="muted">올린 뒤 ④ 내역서 탭에서 '가져오기'를 누르세요.</span>}
+              {c === 'design_boq' && <span className="muted">올린 뒤 내역서 화면에서 '가져오기'를 누르세요.</span>}
             </div>); })}
         </div>
       </section>

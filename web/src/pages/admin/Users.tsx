@@ -55,7 +55,7 @@ export default function Users() {
           <tr><td><Pill c="teal">현장 담당자</Pill></td><td>배정된 현장만</td><td>현장 앱 입력 (일보 · 수량 · 사진 · 자재) · 요청 응답</td></tr>
           <tr><td><Pill c="orange">조회 전용</Pill></td><td>배정된 프로젝트</td><td>보기만</td></tr>
         </tbody></table></div>
-        <span className="muted">프로젝트 배정은 각 프로젝트의 ① 개요 탭 '참여자 · 권한'에서 합니다.</span>
+        <span className="muted">프로젝트 배정은 각 프로젝트 맨 위의 '참여자 › 권한'에서 합니다.</span>
       </section>
       {edit && <Modal title={edit.id ? `계정 수정 · ${edit.username}` : '계정 만들기'} onClose={() => setEdit(null)} foot={<><button className="btn" onClick={() => setEdit(null)}>취소</button><button className="btn pri" onClick={save}>{edit.id ? '저장' : '만들기'}</button></>}>
         <div className="form-grid">

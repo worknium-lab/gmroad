@@ -9,8 +9,8 @@ import { myProjects } from '../../lib/data';
 import { today, WORK_TYPE } from '../../lib/format';
 import { SitePicker, useInShell } from '../../components/SitePicker';
 
-type FCtx = { pid: string; projects: { id: string; name: string }[]; report: any; ensureReport: () => Promise<any>; reloadReport: () => Promise<void>; hold: MutableRefObject<string> };
-const TABS = [['/field', '오늘'], ['/field/qty', '수량 입력'], ['/field/photo', '사진'], ['/field/material', '자재'], ['/field/meeting', '회의 기록'], ['/field/requests', '도면·알림']];
+export type FCtx = { pid: string; projects: { id: string; name: string }[]; report: any; ensureReport: () => Promise<any>; reloadReport: () => Promise<void>; hold: MutableRefObject<string> };
+const TABS = [['/field', '오늘'], ['/field/qty', '수량 입력'], ['/field/photo', '사진'], ['/field/material', '자재'], ['/field/meeting', '회의 기록'], ['/field/requests', '도면·기록']];
 /** 왼쪽 메뉴에서 고른 공사 구분 (?type=…). 현장 앱 안에서 화면을 옮겨도 이어지게 창마다 기억. all = 전체 */
 const TYPE_KEY = 'gm.fieldType';
 export function useFieldType() {
@@ -21,19 +21,37 @@ export function useFieldType() {
   const v = t || sessionStorage.getItem(TYPE_KEY) || '';
   return WORK_TYPE[v] ? v : '';
 }
-const F = createContext<FCtx>(null as any);
+export const F = createContext<FCtx>(null as any);
 export const useField = () => useContext(F);
+
+/** 고른 현장의 오늘 작업일보. 어느 현장 것인지 함께 기억 (현장을 바꾼 직후 섞이지 않게) */
+export function useReport(pid: string) {
+  const [rep, setRep] = useState<{ pid: string; row: any } | null>(null);
+  const report = rep?.pid === pid ? rep.row : null;
+  const now = useRef(pid); now.current = pid;
+  const reloadReport = async () => {
+    if (!pid) return;
+    let row: any = null;
+    try { row = await q(sb.from('daily_reports').select('*').eq('project_id', pid).eq('report_date', today()).maybeSingle()); } catch (e) { console.error(e); }
+    if (now.current === pid) setRep({ pid, row });
+  };
+  useEffect(() => { reloadReport(); }, [pid]);
+  const ensureReport = async () => {
+    if (report) return report;
+    const r = await q<any>(sb.from('daily_reports').upsert({ project_id: pid, report_date: today() }, { onConflict: 'project_id,report_date' }).select().single());
+    if (now.current === pid) setRep({ pid, row: r }); return r;
+  };
+  return { report, ready: rep?.pid === pid, ensureReport, reloadReport };
+}
 
 export function FieldShell({ title, children, back }: { title?: string; children: ReactNode; back?: string }) {
   const { profile, canEdit } = useAuth();
   const nav = useNavigate();
   const [projects, setProjects] = useState<{ id: string; name: string }[] | null>(null);
   const [pid, setPid] = useState(localStorage.getItem('gm.fieldProject') || '');
-  const [rep, setRep] = useState<{ pid: string; row: any } | null>(null);      // 어느 현장의 작업일보인지 함께 기억 (현장을 바꾼 직후 섞이지 않게)
-  const report = rep?.pid === pid ? rep.row : null;
+  const { report, ready, ensureReport, reloadReport } = useReport(pid);
   const hold = useRef('');                                                      // 올리지 않은 것이 있으면 안내 문구
   const inShell = useInShell();
-  const now = useRef(pid); now.current = pid;
   const [unread, setUnread] = useState(0);
 
   const type = useFieldType();
@@ -45,28 +63,15 @@ export function FieldShell({ title, children, back }: { title?: string; children
   const choose = (id: string) => { setPid(id); localStorage.setItem('gm.fieldProject', id); };
   const ok = () => !hold.current || confirm(hold.current);
   const pick = (id: string) => { if (id && ok()) { hold.current = ''; choose(id); } };
-  const reloadReport = async () => {
-    if (!pid) return;
-    let row: any = null;
-    try { row = await q(sb.from('daily_reports').select('*').eq('project_id', pid).eq('report_date', today()).maybeSingle()); } catch (e) { console.error(e); }
-    if (now.current === pid) setRep({ pid, row });
-  };
-  useEffect(() => { reloadReport(); }, [pid]);
   useEffect(() => {
     if (!profile) return;
     const load = () => sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', profile.id).is('read_at', null).then(({ count }) => setUnread(count || 0));
     load(); const ch = sb.channel('fnt').on('postgres_changes', { event: '*', schema: 'gm', table: 'notifications', filter: `user_id=eq.${profile.id}` }, load).subscribe();
     return () => { sb.removeChannel(ch); };
   }, [profile]);
-  const ensureReport = async () => {
-    if (report) return report;
-    const r = await q<any>(sb.from('daily_reports').upsert({ project_id: pid, report_date: today() }, { onConflict: 'project_id,report_date' }).select().single());
-    setRep({ pid, row: r }); return r;
-  };
-
   const body = projects && !projects.length
     ? type ? <div className="empty">진행 중인 {WORK_TYPE[type]} 현장이 없습니다. <Link to="/field?type=all">전체 현장 보기</Link></div> : <div className="empty">{canEdit ? '진행 중인 현장이 없습니다.' : '배정된 현장이 없습니다. 본사에 현장 배정을 요청하세요.'}</div>
-    : projects?.some((p) => p.id === pid) && rep?.pid === pid ? <Fragment key={pid}>{children}</Fragment> : <Loading />;
+    : projects?.some((p) => p.id === pid) && ready ? <Fragment key={pid}>{children}</Fragment> : <Loading />;
   const value = { pid, projects: projects || [], report, ensureReport, reloadReport, hold };
 
   if (inShell) return (

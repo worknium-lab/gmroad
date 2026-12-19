@@ -13,6 +13,7 @@ import Me from './pages/Me';
 import Users from './pages/admin/Users';
 import Companies from './pages/admin/Companies';
 import { FieldShell } from './pages/field/FieldShell';
+import FieldPC, { useWide } from './pages/field/FieldPC';
 import FieldToday from './pages/field/FieldToday';
 import FieldQty from './pages/field/FieldQty';
 import FieldPhoto from './pages/field/FieldPhoto';
@@ -36,7 +37,7 @@ import { PhotoHome, PhotoAlbum } from './pages/photos/PhotoApp';
 import { SheetList, SheetEditor } from './pages/photos/PhotoSheet';
 import { VendorNoticePopup } from './lib/notices';
 
-// 현장앱 · 사진관리: 본사 사용자는 왼쪽 메뉴가 있는 화면 안에서, 현장 담당자와 'GM 사진' 설치 앱은 전용 화면으로
+// 현장앱 · 사진관리: 본사 사용자는 왼쪽 메뉴가 있는 화면 안에서(넓은 화면의 현장앱은 FieldPC), 현장 담당자와 'GM 사진' 설치 앱은 전용 화면으로
 const FIELD = <>
       <Route path="/field" element={<FieldShell><FieldToday /></FieldShell>} />
       <Route path="/field/qty" element={<FieldShell title="수량 입력" back="/field"><FieldQty /></FieldShell>} />
@@ -54,6 +55,7 @@ const PHOTOS = <>
 const PHOTO_APP = window.matchMedia('(display-mode: standalone)').matches && window.location.pathname.startsWith(import.meta.env.BASE_URL + 'photos');
 
 function Gate() {
+  const wide = useWide();
   const { session, profile, loading, isAdmin, isSys } = useAuth();
   const { info: lic } = useLicense();
   const loc = useLocation();
@@ -79,7 +81,7 @@ function Gate() {
         <Route path="/projects" element={<Projects />} />
         <Route path="/projects/:id" element={<ProjectPage />} />
         <Route path="/projects/:id/:tab" element={<ProjectPage />} />
-        {!fieldOnly && FIELD}
+        {!fieldOnly && (wide ? <Route path="/field/*" element={<FieldPC />} /> : FIELD)}
         {!alonePhotos && PHOTOS}
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/space" element={<SpaceHome />} />

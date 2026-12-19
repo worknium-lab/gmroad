@@ -25,7 +25,8 @@ const k = (d: string) => { const [y, m, dd] = d.split('-').map(Number); return `
 /** 상단 띠: 알림(관리자만) · 유예 · 읽기 전용 */
 export function LicenseBanner() {
   const { info } = useLicense();
-  const { isAdmin } = useAuth();
+  const { isAdmin, guest } = useAuth();
+  if (guest) return <div className="lic-band guest" role="status"><span><b>체험 계정</b>입니다. 자유롭게 눌러 보고 고쳐 보세요. 고친 내용은 저장되지 않습니다.</span></div>;
   if (!info || info.mode === 'normal' || info.mode === 'blocked') return null;
   if (info.mode === 'notice' && !isAdmin) return null;
   const to = <Link to="/admin/license" style={{ color: 'inherit', fontWeight: 700 }}>라이선스 보기 ›</Link>;

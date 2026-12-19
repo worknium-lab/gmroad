@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 DIR="${1:-$(dirname "$PWD")/gm-supabase}"
 mkdir -p "$DIR"; chmod 700 "$DIR"
 cp -R supabase/docker/. "$DIR/"
+chmod 755 "$DIR/db"; chmod 644 "$DIR"/db/*   # DB 컨테이너가 읽을 수 있게 (umask 가 좁아도)
 mkdir -p "$DIR/volumes/db/data" "$DIR/volumes/storage"
 if [ ! -f "$DIR/.env" ]; then
   umask 077

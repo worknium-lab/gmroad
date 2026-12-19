@@ -43,6 +43,14 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   }
 
+  # 로그아웃은 그 기기만: 같은 아이디를 여럿이 쓰는 체험 계정에서 한 사람이 모두를 내보내지 못하게
+  location = /sb/auth/v1/logout {
+    rewrite ^ /auth/v1/logout?scope=local? break;
+    proxy_pass ${SUPABASE_INTERNAL_URL};
+    proxy_set_header Host $proxy_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  }
+
   # 수파베이스는 앱이 쓰는 경로만 (관리 화면 등은 404)
   location ~ ^/sb/(auth|rest|storage|realtime)/v1/ {
     rewrite ^/sb(/.*)$ $1 break;

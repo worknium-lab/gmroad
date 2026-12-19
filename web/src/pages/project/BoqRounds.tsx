@@ -69,7 +69,7 @@ export default function BoqRounds({ pid, base, canEdit, isAdmin }: { pid: string
     return (
       <section className="card">
         <h2>기성</h2>
-        <span className="sub">매달(또는 정한 기간마다) 한 일의 수량을 넣어 기성 금액을 냅니다. 기준은 ‘{base.title}’입니다. ⑦ 공정률에서 승인한 현장 수량을 불러올 수 있습니다.</span>
+        <span className="sub">매달(또는 정한 기간마다) 한 일의 수량을 넣어 기성 금액을 냅니다. 기준은 ‘{base.title}’입니다. 공정률에서 승인한 현장 수량을 불러올 수 있습니다.</span>
         {canEdit && <div className="row"><button className="btn pri" onClick={newRound}>1회 기성 만들기</button></div>}
       </section>
     );
@@ -239,7 +239,7 @@ export default function BoqRounds({ pid, base, canEdit, isAdmin }: { pid: string
   );
 }
 
-/* ---------- 현장 승인 수량 불러오기 (⑦ 공정률 공종 → 내역 항목) ---------- */
+/* ---------- 현장 승인 수량 불러오기 (공정률 공종 → 내역 항목) ---------- */
 function FieldImport({ pid, base, items, period, current, onClose, onApply }: {
   pid: string; base: any; items: BoqItem[]; period: { period_from: string; period_to: string }; current: QtyMap;
   onClose: () => void; onApply: (qty: QtyMap) => void;
@@ -297,7 +297,7 @@ function FieldImport({ pid, base, items, period, current, onClose, onApply }: {
   return (
     <Modal title="현장 승인 수량 불러오기" onClose={onClose} foot={foot} wide>
       <p className="sub">{period.period_from.replace(/-/g, '.')} ~ {period.period_to.replace(/-/g, '.')} 작업일보에서 <b>승인된</b> 수량을 공종별로 더했습니다. 공종마다 내역서의 어느 항목인지 고르면, 그 항목의 금회 수량을 이 값으로 바꿉니다. 고른 연결은 다음 회차에도 그대로 씁니다.</p>
-      {pending > 0 && <div className="banner">승인을 기다리는 현장 수량이 {pending}건 있습니다. 승인한 것만 들어갑니다. <Link to={`/projects/${pid}/progress`}>⑦ 공정률에서 승인하기</Link></div>}
+      {pending > 0 && <div className="banner">승인을 기다리는 현장 수량이 {pending}건 있습니다. 승인한 것만 들어갑니다. <Link to={`/projects/${pid}/progress`}>공정률에서 승인하기</Link></div>}
       {rowsW.length === 0 ? <span className="sub">이 기간에 승인된 현장 수량이 없습니다.</span> : (
         <div className="tbl-wrap"><table className="tbl">
           <thead><tr><th>넣기</th><th>공정률 공종</th><th className="r">승인 수량</th><th>내역서 항목</th><th className="r">지금 금회</th></tr></thead>

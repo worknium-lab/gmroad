@@ -1,0 +1,27 @@
+/* 지엠로드 안에서의 틀 (위 줄 · 좁은 화면) */
+.nmb{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:56px;padding:10px 16px;border-bottom:1px solid #E1E5EC;background:#fff}
+.nmb h2{font-size:17px;font-weight:700;margin:0 auto 0 6px;color:#0F1B2D}
+.nmb .b,.nmb .tm>button{height:36px;padding:0 12px;border-radius:8px;border:1px solid #D3D9E3;background:#fff;color:#14243D;font:500 13px/1 'Noto Sans KR',sans-serif;display:inline-flex;align-items:center;cursor:pointer;text-decoration:none;white-space:nowrap}
+.nmb .b:hover,.nmb .tm>button:hover{border-color:#8A94A6}
+.nmb .b.pri{background:#1F4E8C;border-color:#1F4E8C;color:#fff;font-weight:700}.nmb .b.pri:hover{background:#14243D}
+.nmb .tm{position:relative}.nmb .tmd{position:absolute;top:40px;right:0;z-index:40;min-width:230px;background:#fff;border:1px solid #D3D9E3;border-radius:10px;box-shadow:0 10px 26px rgba(10,40,50,.16);padding:6px;display:flex;flex-direction:column}
+.nmb .tmd button{min-height:36px;padding:0 10px;border:0;border-radius:6px;background:none;text-align:left;font-size:13px;cursor:pointer}.nmb .tmd button:hover{background:#F1F7F5}
+.nmb .tmd p{margin:4px 10px;font-size:12px;color:#55627A}.nmb .tmd hr{width:100%;border:0;border-top:1px solid #EDF0F4;margin:4px 0}
+.svb{font-size:12px;color:#55627A;white-space:nowrap}.svb.error{color:#B3261E;font-weight:700}.svb.dirty{color:#8A4B00}
+.toast{position:fixed;z-index:200}
+.app{height:100%}.app .tabs{border-top:0;border-bottom:1px solid #D3D9E3;background:#fff;padding:0 12px;align-items:center;gap:2px}
+.app .tabs a{border:0;background:none;height:40px;display:inline-flex;align-items:center;padding:0 10px;font-size:13px}.app .tabs a.on{border:0;margin:0;box-shadow:inset 0 -3px #1F4E8C;color:#1F4E8C}
+.app .toolbar{min-height:0;background:#FAFBFC}
+.wk{height:100%;min-height:0;background:#fff}.wk .proj{flex:1;height:100%;min-height:0}
+.wk .tabs{padding-top:10px}.wk .th:not(:has(button,.lk,b)){display:none}.wk .c3{background:#F6F8F8}
+.wk .nmf{flex:none;display:flex;align-items:center;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid #E1E5EC;background:#fff}
+@media(min-width:1001px){.wk .cols{flex:1;min-height:0;flex-wrap:nowrap}.wk .c2{flex:1 1 0;min-width:0;display:flex;flex-direction:column;overflow:hidden}.wk .pane{flex:1;min-height:0;max-height:none;overflow:auto}.wk .c3{flex:0 0 var(--w3,304px);overflow:auto}}
+@media(max-width:1000px){.nmb h2{flex-basis:100%;order:-1;margin:0}.nmb .b,.nmb .tm>button{height:44px}.nmb .tmd{left:0;right:auto}.wk .tbs{overflow-x:auto;flex-wrap:nowrap}.wk .tb{white-space:nowrap;min-height:44px}}
+
+/* 요약표: 열 자리 금액(10억 이상)이 붙지 않게 */
+.wk .smt th,.wk .smt td{padding:0 5px;font-size:12px;letter-spacing:-.03em}.wk .smt col:first-child{width:27%!important}
+/* 폰: 오른쪽 끝 칸까지 붙여 두면 수량 · 금액이 가려짐 */
+@media(max-width:700px){.wk .sp .ex{position:static}}
+
+.wk .hid{display:none}
+.wk .tbs[hidden],.wk .tabs:has(.tbs[hidden]){display:none}

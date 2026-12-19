@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { listProjects } from '../lib/data';
@@ -10,15 +10,16 @@ export default function Projects() {
   const { company, companies, canEdit } = useAuth();
   const nav = useNavigate();
   const [view, setView] = useState<'list' | 'stats' | 'prog'>('list');
-  const [status, setStatus] = useState('active');
-  const [kw, setKw] = useState('');
+    const [kw, setKw] = useState('');
   const [form, setForm] = useState(false);
   const [sp, setSp] = useSearchParams();
+  const [status, setStatus] = useState(sp.get('status') === 'done' ? 'done' : 'active');
+  useEffect(() => { if (sp.get('status') === 'done') setStatus('done'); }, [sp]);
   const type = WORK_TYPE[sp.get('type') || ''] ? sp.get('type')! : '';      // 왼쪽 메뉴의 공사 구분
   const { data: all, loading, error, reload } = useLoad(() => listProjects(company), [company]);
   const data = useMemo(() => (type ? (all || []).filter((p) => p.work_type === type) : all), [all, type]);
   const none = (all || []).filter((p) => !p.work_type).length;
-  const coName = (id: string) => companies.find((c) => c.id === id)?.name || '';
+  const coName = (p: { company_id: string; company_name: string | null }) => p.company_name || companies.find((c) => c.id === p.company_id)?.name || '';
   const rows = useMemo(() => (data || []).filter((p) => (status === 'all' || p.status === status) && (!kw || p.name.includes(kw) || (p.client || '').includes(kw))), [data, status, kw]);
 
   const stats = useMemo(() => {
@@ -32,7 +33,7 @@ export default function Projects() {
       sub: all.reduce((s, p) => s + Number(p.summary?.sub_amount || 0), 0),
       active: all.filter((p) => p.status === 'active').length, done: all.filter((p) => p.status === 'done').length,
       patent: all.filter((p) => p.patent_method).length,
-      byCompany: by((p) => coName(p.company_id), (p) => Number(p.summary?.sub_amount || 0)),
+      byCompany: by((p) => coName(p), (p) => Number(p.summary?.sub_amount || 0)),
       byClient: by((p) => p.client, (p) => Number(p.prime_amount || 0)),
     };
   }, [data]);
@@ -64,7 +65,7 @@ export default function Projects() {
             <thead><tr><th>공사명 · 회사</th><th>발주처</th><th>도급사 · 도급금액</th><th>하도급사(특허사) · 하도급액</th><th>공사기간</th><th>특허반영공법</th><th className="r">공정률</th></tr></thead>
             <tbody>{rows.map((p) => (
               <tr key={p.id} className="click" onClick={() => nav(`/projects/${p.id}`)}>
-                <td><Link to={`/projects/${p.id}`} onClick={(e) => e.stopPropagation()}><b>{p.name}</b></Link><div className="muted">{workType(p.work_type)} · {coName(p.company_id)} · {STATUS[p.status]}</div></td>
+                <td><Link to={`/projects/${p.id}`} onClick={(e) => e.stopPropagation()}><b>{p.name}</b></Link><div className="muted">{workType(p.work_type)} · {coName(p)} · {STATUS[p.status]}</div></td>
                 <td>{p.client || '-'}</td>
                 <td>{p.prime_contractor || '-'}<div className="num" style={{ fontWeight: 700, marginTop: 4 }}>{won(p.prime_amount)}</div></td>
                 <td>{p.project_subcontracts.length ? p.project_subcontracts.map((s) => (

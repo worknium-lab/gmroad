@@ -4,18 +4,18 @@ import { upload } from '../../lib/files';
 import { useAuth } from '../../lib/auth';
 import { useField } from './FieldShell';
 import { qty, today } from '../../lib/format';
-import { useToast } from '../../lib/ui';
+import { useToast, Loading } from '../../lib/ui';
 
-export default function FieldMaterial() {
+/** 자재 반입 · 사용 (폰 · PC 화면이 같이 씀) */
+export function useMaterial() {
   const { profile } = useAuth();
   const { pid, ensureReport } = useField();
   const toast = useToast();
-  const [ledger, setLedger] = useState<any[]>([]);
+  const [ledger, setLedger] = useState<any[] | null>(null);
   const [f, setF] = useState({ material_id: '', qty: '', vendor: '' });
   const [photo, setPhoto] = useState<File | null>(null); const [inv, setInv] = useState<File | null>(null);
   const [uses, setUses] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const r1 = useRef<HTMLInputElement>(null); const r2 = useRef<HTMLInputElement>(null);
   const load = async () => { const l = await q<any[]>(sb.from('v_material_ledger').select('*').eq('project_id', pid).order('name')); setLedger(l); if (!f.material_id && l[0]) setF((x) => ({ ...x, material_id: l[0].material_id })); };
   useEffect(() => { load().catch((e) => toast(e.message)); }, [pid]);
 
@@ -42,6 +42,13 @@ export default function FieldMaterial() {
     } catch (e: any) { toast(e.message); }
     setBusy(false);
   };
+  return { pid, ledger, f, setF, photo, setPhoto, inv, setInv, uses, setUses, busy, saveIn, saveUse };
+}
+
+export default function FieldMaterial() {
+  const { ledger, f, setF, photo, setPhoto, inv, setInv, uses, setUses, busy, saveIn, saveUse } = useMaterial();
+  const r1 = useRef<HTMLInputElement>(null); const r2 = useRef<HTMLInputElement>(null);
+  if (!ledger) return <Loading />;
   if (!ledger.length) return <div className="empty">본사에서 이 현장의 자재를 아직 등록하지 않았습니다.</div>;
   const cur = ledger.find((m) => m.material_id === f.material_id);
   return (

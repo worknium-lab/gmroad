@@ -1,4 +1,4 @@
-import ProjectAlerts from '../project/meeting/ProjectAlerts';
+import Records from '../project/Records';
 import { PushNudge } from '../../components/PushCard';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -9,7 +9,9 @@ import { useField } from './FieldShell';
 import { dt, REQ } from '../../lib/format';
 import { useToast, Pill } from '../../lib/ui';
 
-export default function FieldRequests() {
+const SEL = '*, from:profiles!requests_from_user_fkey(name, username)';
+/** 본사 요청과 도면 (폰 · PC 화면이 같이 씀). all = 내게 온 것만이 아니라 이 현장의 요청 모두 */
+export function useRequests(all = false) {
   const { profile } = useAuth();
   const { pid } = useField();
   const toast = useToast();
@@ -18,7 +20,7 @@ export default function FieldRequests() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const load = async () => {
     const [r, d] = await Promise.all([
-      q<any[]>(sb.from('requests').select('*, from:profiles!requests_from_user_fkey(name, username)').eq('project_id', pid).eq('to_user', profile!.id).order('status').order('due_at', { nullsFirst: false }).limit(30)),
+      q<any[]>((all ? sb.from('requests').select(SEL).eq('project_id', pid) : sb.from('requests').select(SEL).eq('project_id', pid).eq('to_user', profile!.id)).order('status').order('due_at', { nullsFirst: false }).limit(30)),
       q<any[]>(sb.from('documents').select('*').eq('project_id', pid).eq('category', 'drawing').order('file_name')),
     ]);
     setReqs(r); setDwgs(d);
@@ -28,11 +30,15 @@ export default function FieldRequests() {
   const answer = async (r: any) => {
     try { await q(sb.from('requests').update({ status: 'done', answer_note: notes[r.id] || '확인', answered_at: new Date().toISOString() }).eq('id', r.id)); toast('응답했습니다'); load(); } catch (e: any) { toast(e.message); }
   };
+  return { pid, reqs, dwgs, notes, setNotes, answer };
+}
+
+export default function FieldRequests() {
+  const { pid, reqs, dwgs, notes, setNotes, answer } = useRequests();
   const open = async (d: any) => { const u = await signedUrls([d.storage_path]); window.open(u[d.storage_path], '_blank'); };
   return (
     <>
       <PushNudge teal />
-      <ProjectAlerts pid={pid} field />
       <section className="fcard"><h2>본사 요청</h2>
         {!reqs.length && <span className="sub">받은 요청이 없습니다.</span>}
         {reqs.map((r) => (
@@ -52,6 +58,7 @@ export default function FieldRequests() {
         {dwgs.map((d) => <button key={d.id} className="row between" onClick={() => open(d)} style={{ border: 0, borderTop: '1px solid var(--line-2)', background: 'none', minHeight: 44, cursor: 'pointer', textAlign: 'left' }}><span>{d.file_name}</span><span className="muted">v{d.version}</span></button>)}
         {!dwgs.length && <span className="sub">본사에서 설계도면을 올리면 여기 보입니다.</span>}
       </section>
+      <Records pid={pid} mode="field" />
     </>
   );
 }

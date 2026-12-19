@@ -1,15 +1,16 @@
 import { logout } from '../lib/push';
 import { FormEvent, useState } from 'react';
-import { sb, checkPassword } from '../lib/supabase';
+import { sb, checkPassword, GUEST_MSG } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 
 export default function ChangePassword({ forced }: { forced?: boolean }) {
-  const { session, profile, reload } = useAuth();
+  const { session, profile, reload, guest } = useAuth();
   const [old, setOld] = useState('');
   const [a, setA] = useState(''); const [b, setB] = useState('');
   const [err, setErr] = useState(''); const [ok, setOk] = useState(false); const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setOk(false);
+    if (guest) return setErr(GUEST_MSG);
     if (!forced && !old) return setErr('현재 비밀번호를 넣어 주세요.');
     if (a.length < 8) return setErr('비밀번호는 8자 이상으로 정해 주세요.');
     if (a !== b) return setErr('새 비밀번호 두 개가 서로 다릅니다.');

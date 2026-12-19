@@ -46,9 +46,13 @@ export async function signedUrls(paths: string[]): Promise<Record<string, string
   return out;
 }
 
-export async function download(path: string, fileName: string) {
+export async function fileBlob(path: string): Promise<Blob> {
   const { data, error } = await sb.storage.from(BUCKET).download(path);
   if (error || !data) throw new Error(error?.message || '다운로드 실패');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = fileName; a.click();
+  return data;
+}
+export function saveBlob(b: Blob, fileName: string) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fileName; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+export const download = async (path: string, fileName: string) => saveBlob(await fileBlob(path), fileName);

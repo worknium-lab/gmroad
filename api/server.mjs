@@ -45,6 +45,20 @@ async function licenseGate(key) {
   if (m === 'readonly' && !READONLY_OK.has(key)) throw [403, '라이선스 읽기 전용 기간입니다. 보기 · 내려받기만 할 수 있습니다.'];
 }
 
+// 체험(게스트) 계정이 부를 수 있는 POST: 저장하지 않고 읽어서 돌려주기만 하는 것 (API는 서비스 키로 써서 DB의 게스트 잠금이 걸리지 않음)
+const GUEST_OK = new Set(['POST /api/boq/refs', 'POST /api/boq/sheet-xlsx', 'POST /api/photos/sheet-xlsx', 'POST /api/products/deliveries-xlsx']);
+const isGuest = async (id) => {
+  const { data, error } = await admin.from('guests').select('user_id').eq('user_id', id).maybeSingle();
+  if (error) throw new Error(error.message);   // 확인이 안 되면 통과시키지 않음
+  return !!data;
+};
+async function guestGate(me, key) {
+  if (key.startsWith('GET ') || GUEST_OK.has(key)) return;
+  if (await isGuest(me.id)) throw [403, '체험 계정이라 저장되지 않습니다. 화면은 자유롭게 눌러 보세요.'];
+}
+
+/** 로그인 전에 부를 수 있는 것 */
+const OPEN = new Set(['GET /api/health']);
 const routes = {
   'GET /api/health': async () => ({ ok: true, time: new Date().toISOString() }),
 
@@ -73,6 +87,7 @@ const routes = {
     const { data: t } = await admin.from('profiles').select('*').eq('id', b.id).single();
     if (!t) throw [404, '계정이 없습니다'];
     if (me.role === 'company_admin' && (t.company_id !== me.company_id || t.role === 'system_admin')) throw [403, '권한이 없습니다'];
+    if (await isGuest(t.id)) throw [400, '여러 사람이 함께 쓰는 체험 계정이라 여기서 비밀번호를 바꿀 수 없습니다'];
     const password = tempPassword();
     const { error } = await admin.auth.admin.updateUserById(t.id, { password });
     if (error) throw [400, error.message];
@@ -102,9 +117,10 @@ http.createServer(async (req, res) => {
   const fn = routes[`${req.method} ${path}`];
   if (!fn) return send(res, 404, { error: 'not found' });
   try {
-    const me = path === '/api/health' ? null : await caller(req);
-    if (path !== '/api/health' && !me) return send(res, 401, { error: '로그인이 필요합니다' });
-    await licenseGate(`${req.method} ${path}`);
+    const open = OPEN.has(`${req.method} ${path}`);
+    const me = open ? null : await caller(req);
+    if (!open && !me) return send(res, 401, { error: '로그인이 필요합니다' });
+    if (!open) { await guestGate(me, `${req.method} ${path}`); await licenseGate(`${req.method} ${path}`); }
     send(res, 200, await fn(me, req.method === 'POST' ? await body(req, path === '/api/ocr' ? 26e6 : undefined) : {}));
   } catch (e) {
     if (Array.isArray(e)) return send(res, e[0], { error: e[1] });
