@@ -666,6 +666,24 @@ check('021: 새 표에 라이선스 잠금이 붙음', (await q(`select count(*)
   await add(U.fd, '남김');
 }
 
+{ // --- 031: 공사서류 단계별 목록 ---
+  const co = (await q(`select id from gm.companies order by sort limit 1`)).rows[0].id, U = {};
+  for (const [k, role] of [['ed', 'staff'], ['vw', 'viewer'], ['out', 'staff']]) {
+    U[k] = crypto.randomUUID(); await q(`insert into auth.users values ($1,$2)`, [U[k], k + '-031@gm.local']);
+    await q(`insert into gm.profiles (id, username, name, role, company_id) values ($1,$2,$2,$3,$4)`, [U[k], k + '031', role, co]);
+  }
+  const pj = (await q(`insert into gm.projects (company_id, name) values ($1,'서류 시험') returning id`, [co])).rows[0].id;
+  for (const k of ['ed', 'vw']) await q(`insert into gm.project_members (project_id, user_id) values ($1,$2)`, [pj, U[k]]);
+  const run = async (u, s, v = []) => { try { return (await asCommit(u, () => q(s, v))).rowCount; } catch { return -1; } };
+  const mark = (u, st, who = u) => run(u, `insert into gm.site_doc_checks (project_id, item, status, updated_by) values ($1,'start.letter',$2,$3)
+    on conflict (project_id, item) do update set status = excluded.status, updated_by = excluded.updated_by`, [pj, st, who]);
+  const see = (u) => run(u, `select 1 from gm.site_doc_checks where project_id=$1`, [pj]);
+  check('031: 편집 권한만 표시 · 바꾸기, 남의 이름 · 없는 상태 막음', (await mark(U.ed, 'ready')) === 1 && (await mark(U.ed, 'na')) === 1 && (await mark(U.vw, 'ready')) === -1 && (await mark(U.out, 'ready')) === -1 && (await mark(U.ed, 'na', U.vw)) === -1 && (await mark(U.ed, 'x')) === -1);
+  check('031: 참여자는 보기만, 참여하지 않으면 안 보임', (await see(U.vw)) === 1 && (await see(U.out)) === 0 && (await run(U.vw, `delete from gm.site_doc_checks`)) === 0);
+  check('031: 표시 지우기', (await run(U.ed, `delete from gm.site_doc_checks where project_id=$1`, [pj])) === 1);
+  await mark(U.ed, 'ready');
+}
+
 // --- 계정 초기화 (scripts/reset-accounts.sql) ---
 await q(`insert into auth.users values ('00000000-0000-0000-0000-0000000000aa', 'someone@hobis.app')`);
 const before = (await q(`select count(*)::int n from gm.projects`)).rows[0].n;

@@ -485,3 +485,17 @@ table.lst tr.sum td { background: #F2F2F2; font-weight: 700; }
   .top, .mtabs, .main > .banner { display: none !important; }
   .app, .main, .page, .pin { display: block; padding: 0; max-width: none; }
 }
+
+/* ⑤ 공사서류: 단계별 제출 서류 목록 */
+.sd-nav { padding: 10px; gap: 2px; align-self: start; }
+.sd-nav button { min-height: 44px; padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 14px; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sd-nav button:hover { background: var(--blue-ll); } .sd-nav button.on { background: var(--blue-l); font-weight: 700; }
+.sd-nav .num { font-size: 13px; color: var(--sub); white-space: nowrap; } .sd-nav .num.ok { color: var(--green); font-weight: 700; }
+.sd-nav .hd { padding: 12px 12px 4px; }
+.sd-item { border-top: 1px solid var(--line-2); padding: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.sd-item.kid { margin-left: 24px; } .sd-item.na .t b { color: var(--sub); font-weight: 500; }
+.sd-item .sd-top { display: flex; align-items: center; gap: 8px; } .sd-item .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .sd-item .t b { font-weight: 500; } .sd-item .t a { font-size: 13px; align-self: flex-start; }
+.sd-item .st { width: 116px; flex: none; } .sd-item .st.ready { color: var(--green); font-weight: 700; }
+.sd-file { display: flex; align-items: center; gap: 8px; padding: 6px 0 6px 12px; } .sd-file .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; } .sd-file .nm b { font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-file select { width: 190px; }
+@media (max-width: 700px) { .sd-item .sd-top, .sd-file { flex-wrap: wrap; } .sd-item .t, .sd-file .nm { flex-basis: 100%; } .sd-item.kid { margin-left: 14px; } }

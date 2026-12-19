@@ -28,6 +28,7 @@ https://www.worknium.co.kr/gmroad/ (사용자 결정 2026-12-16, gm.worknium.co.
 - 공사 구분 `projects.work_type`: direct 직접낙찰 · subcontract 하도급(특허) · lump 1식공사 · null 미분류. 프로젝트 리스트 · 현장앱 · 사진관리를 `?type=` 으로 거름
 - 현장앱(`/field`) · 사진관리(`/photos`)는 본사 사용자에게 왼쪽 메뉴가 있는 화면 안에서 열림(사용자 지정). 맨 위 `SitePicker` 로 공사 구분 · 현장을 고름. 현장 담당자 계정과 'GM 사진' 설치 앱은 전용 폰 화면(`useInShell()` 이 false)
 - 하도급(특허) 프로젝트의 문서 탭은 다름(사용자 지정): `Docs.tsx` 의 `SUB_DOCS` 6종(도급계약서 · 원하도급 대비내역서 · 하도급내역서 · 하도급계약서 · 직접지급합의서/지급보증서 · 통장 4종), ⑤ 공사서류 없음. 현장 탭은 모두 같음
+- ⑤ 공사서류(031, `lib/siteDocs.ts` · `pages/project/SiteDocs.tsx`): 사용자가 준 단계별 제출 서류 목록. 파일은 `documents.item`, 파일 없이 정한 상태는 `site_doc_checks`. 목록의 `k` 는 DB 키라 바꾸지 말 것
 - 관급자재 아래 제품 이름은 DB의 관급 제품(판매 중)에서 자동으로 나옴. 관급/사급은 `?kind=gov|private`
 - 전자결재(022, `lib/approval.ts` · `pages/space/Approval.tsx`): 기안서(029) · 품의서 · 지출결의서 · 휴가신청서. 왼쪽 메뉴는 전자결재 한 줄만, 문서작성은 전자결재 페이지의 버튼 → 양식 고르기(사용자 지정). `approvals` · `approval_steps` 는 읽기만 열려 있고 쓰기는 전부 DB 함수(`approval_save` · `approval_act` · `approval_withdraw` · `approval_delete`). 전결 권한은 관리자가 줌, 대결은 기간제. 도장은 본인만 등록(`profiles.stamp_path`), 결재 당시 도장이 문서에 남음. 파일은 프로젝트 버킷의 `approval/` · `stamp/` (공용공간 버킷은 모두가 읽으므로 금지)
 - 클라우드(`pages/space/Cloud.tsx`, 025, 사용자 지정): 자료실(홍보 · 카탈로그 · 기술 · 완료된 결재문서) / 프로젝트(년도 › 프로젝트) / 회계 · 세무(매입 · 매출). 원래 자료를 폴더로 보여 줄 뿐 복사하지 않음. 새로 저장하는 것은 `cloud_files`(프로젝트 기타 자료 · 회계/세무)뿐. 회계/세무는 같은 회사 부서 '관리팀' · 직책/직급 '대표이사'만(`gm.can_finance`), 관리자라도 해당 없으면 안 보임. 공사 구분 아래 클라우드는 `?type=`

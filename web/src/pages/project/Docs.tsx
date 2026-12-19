@@ -4,10 +4,9 @@ import { sb, q } from '../../lib/supabase';
 import { upload, download } from '../../lib/files';
 import { useAuth } from '../../lib/auth';
 import { won, dt, DOC } from '../../lib/format';
-import { useLoad, Loading, FileDrop, useToast, Pill, Modal, Empty, cols } from '../../lib/ui';
+import { useLoad, Loading, FileDrop, useToast, Pill, Modal, Empty } from '../../lib/ui';
 
 const DESIGN = ['design_spec', 'design_boq', 'qty_calc', 'drawing'] as const;
-const CON_SUB = ['착공 서류', '기성 서류', '준공 서류', '안전 · 품질', '발주처 공문', '기타'];
 const CONTRACT_SUB = ['도급계약서', '하도급계약서', '변경계약서', '기타'];
 // 하도급(특허) 공사 서류 6종. 모두 category 'contract' 로 저장하고 subcategory 로 나눔
 //   (도급계약서 · 하도급계약서는 다른 공사 구분과 같은 이름이라, 공사 구분을 바꿔도 올린 파일이 이어짐)
@@ -23,13 +22,12 @@ const SUB_DOCS: SubDoc[] = [
 const SUB_NAMES = SUB_DOCS.flatMap((x) => x.slots.map(([k]) => k));
 const kb = (n: number) => (n > 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.ceil(n / 1024) + 'KB');
 
-export default function Docs({ pid, mode }: { pid: string; mode: 'design' | 'construction' | 'sub' }) {
+export default function Docs({ pid, mode }: { pid: string; mode: 'design' | 'sub' }) {
   const { canEdit, profile } = useAuth();
   const toast = useToast();
   const [busy, setBusy] = useState('');
   const [contract, setContract] = useState<File[] | null>(null);
   const [cf, setCf] = useState({ subcategory: '도급계약서', contract_party: '', contract_amount: '', contract_date: '' });
-  const [conSub, setConSub] = useState(CON_SUB[0]);
   const { data, loading, reload } = useLoad(() => q<any[]>(sb.from('documents').select('*, profiles(name, username)').eq('project_id', pid).order('created_at', { ascending: false })), [pid]);
 
   const put = async (files: File[], category: string, extra: any = {}) => {
@@ -60,22 +58,6 @@ export default function Docs({ pid, mode }: { pid: string; mode: 'design' | 'con
       <button className="btn sm" onClick={() => download(d.storage_path, d.file_name).catch((e) => toast(e.message))}>받기</button>
       {canEdit && <button className="btn sm" aria-label="삭제" onClick={() => del(d)}>✕</button>}
     </div>);
-
-  if (mode === 'construction') {
-    const list = docs.filter((d) => d.category === 'construction');
-    return (
-      <div className="rgrid" style={cols('minmax(200px, 260px) minmax(0, 1fr)')}>
-        <nav className="card" aria-label="서류함" style={{ padding: 10, gap: 2 }}>
-          {CON_SUB.map((s) => <button key={s} className="btn" style={{ justifyContent: 'space-between', border: 0, background: conSub === s ? 'var(--blue-l)' : 'transparent', fontWeight: conSub === s ? 700 : 500 }} onClick={() => setConSub(s)}>
-            <span>{s}</span><span className="muted">{list.filter((d) => d.subcategory === s).length}</span></button>)}
-        </nav>
-        <section className="card"><h2>{conSub}</h2>
-          {canEdit && <FileDrop multiple label={busy ? '올리는 중…' : '파일을 끌어다 놓거나 눌러서 고르세요'} onFiles={(f) => put(f, 'construction', { subcategory: conSub })} />}
-          {list.filter((d) => d.subcategory === conSub).map((d) => <Row key={d.id} d={d} />)}
-          {!list.some((d) => d.subcategory === conSub) && <span className="sub">아직 서류가 없습니다.</span>}
-        </section>
-      </div>);
-  }
 
   const contracts = docs.filter((d) => d.category === 'contract');
   const contractModal = contract && <Modal title="계약서 정보" onClose={() => setContract(null)} foot={<><button className="btn" onClick={() => setContract(null)}>취소</button>

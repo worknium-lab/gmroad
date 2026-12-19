@@ -7,6 +7,7 @@ import { useLoad, Loading, ErrorBox, Bar } from '../../lib/ui';
 import ProjectForm from '../../components/ProjectForm';
 import Overview from './Overview';
 import Docs from './Docs';
+import SiteDocs from './SiteDocs';
 import Structure from './Structure';
 import Site from './Site';
 import Progress from './Progress';
@@ -63,7 +64,7 @@ export default function ProjectPage() {
 
       {tab === 'overview' && <Overview p={p} />}
       {(tab === 'docs' || (isSub && tab === 'construction')) && <Docs key={isSub ? 'sub' : 'design'} pid={id} mode={isSub ? 'sub' : 'design'} />}
-      {!isSub && tab === 'construction' && <Docs pid={id} mode="construction" />}
+      {!isSub && tab === 'construction' && <SiteDocs key={id} pid={id} />}
       {tab === 'structure' && <Structure pid={id} />}
       {tab === 'site' && <Site pid={id} />}
       {tab === 'progress' && <Progress pid={id} onChange={reload} />}
